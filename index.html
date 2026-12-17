@@ -1,0 +1,2501 @@
+
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="EV充電計算" />
+  <meta name="theme-color" content="#0f172a" />
+  <title>EV 充電時間・航続距離・充電料金シミュレーター</title>
+
+  <!-- 1ファイル完結でAndroid/iOSのホーム画面全画面起動(standalone)に対応させる動的マニフェスト＆アイコン生成 -->
+  <script>
+    (function setupStandalonePWA() {
+      try {
+        const iconSvg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+          <rect width="512" height="512" rx="112" fill="#0f172a"/>
+          <rect x="36" y="36" width="440" height="440" rx="84" fill="#0284c7" fill-opacity="0.22" stroke="#38bdf8" stroke-width="12"/>
+          <path d="M284 96L148 280h104l-24 136 136-184H260l24-136z" fill="#38bdf8" stroke="#ffffff" stroke-width="10" stroke-linejoin="round"/>
+        </svg>`;
+        const iconDataUrl = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(iconSvg);
+
+        const appleTouchIcon = document.createElement('link');
+        appleTouchIcon.rel = 'apple-touch-icon';
+        appleTouchIcon.href = iconDataUrl;
+        document.head.appendChild(appleTouchIcon);
+
+        const manifest = {
+          name: 'EV 充電時間・航続距離・充電料金シミュレーター',
+          short_name: 'EV充電計算',
+          description: 'EV（電気自動車）の目標残量・増やしたい距離・充電時間から充電料金や航続距離をリアルタイムに計算するシミュレーター',
+          start_url: window.location.href,
+          display: 'standalone',
+          orientation: 'portrait',
+          background_color: '#0f172a',
+          theme_color: '#0f172a',
+          icons: [
+            {
+              src: iconDataUrl,
+              sizes: '192x192',
+              type: 'image/svg+xml',
+              purpose: 'any maskable'
+            },
+            {
+              src: iconDataUrl,
+              sizes: '512x512',
+              type: 'image/svg+xml',
+              purpose: 'any maskable'
+            }
+          ]
+        };
+
+        const manifestDataUrl = 'data:application/manifest+json;charset=utf-8,' + encodeURIComponent(JSON.stringify(manifest));
+        const manifestLink = document.createElement('link');
+        manifestLink.rel = 'manifest';
+        manifestLink.href = manifestDataUrl;
+        document.head.appendChild(manifestLink);
+      } catch (e) {
+        console.warn('PWA manifest setup skipped:', e);
+      }
+    })();
+  </script>
+
+  <!-- Tailwind CSS の読み込み -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Google Fonts (Inter & Noto Sans JP) -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Noto+Sans+JP:wght@400;500;700;900&display=swap" rel="stylesheet">
+  <style>
+    html, body {
+      overscroll-behavior-y: none;
+    }
+
+    body {
+      font-family: 'Inter', 'Noto Sans JP', sans-serif;
+      background-color: #f1f5f9;
+      color: #0f172a;
+      padding-top: max(1rem, env(safe-area-inset-top));
+      padding-bottom: calc(5.5rem + env(safe-area-inset-bottom));
+      padding-left: max(1rem, env(safe-area-inset-left));
+      padding-right: max(1rem, env(safe-area-inset-right));
+    }
+
+    @media (min-width: 640px) {
+      body {
+        padding-top: max(1.5rem, env(safe-area-inset-top));
+        padding-left: max(1.5rem, env(safe-area-inset-left));
+        padding-right: max(1.5rem, env(safe-area-inset-right));
+      }
+    }
+
+    @media (min-width: 1024px) {
+      body {
+        padding-bottom: max(1.5rem, env(safe-area-inset-bottom));
+      }
+    }
+
+    /* スマホで数値入力時に自動ズームが発生して戻る際に画面が崩れるのを防止 */
+    input[type="number"] {
+      font-size: 16px;
+    }
+
+    /* スマホ・PC問わず操作しやすいカスタムレンジスライダー */
+    input[type="range"] {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 100%;
+      height: 10px;
+      border-radius: 9999px;
+      background: #e2e8f0;
+      outline: none;
+      cursor: pointer;
+      touch-action: pan-y;
+    }
+
+    input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 26px;
+      height: 26px;
+      border-radius: 50%;
+      background: #0284c7;
+      border: 3px solid #ffffff;
+      box-shadow: 0 2px 6px rgba(2, 132, 199, 0.45);
+      cursor: pointer;
+      transition: transform 0.15s ease, background-color 0.15s ease;
+    }
+
+    input[type="range"]::-webkit-slider-thumb:hover,
+    input[type="range"]::-webkit-slider-thumb:active {
+      transform: scale(1.12);
+      background: #0369a1;
+    }
+
+    input[type="range"]::-moz-range-thumb {
+      width: 26px;
+      height: 26px;
+      border-radius: 50%;
+      background: #0284c7;
+      border: 3px solid #ffffff;
+      box-shadow: 0 2px 6px rgba(2, 132, 199, 0.45);
+      cursor: pointer;
+      transition: transform 0.15s ease, background-color 0.15s ease;
+    }
+
+    /* 目標距離スライダー用のエメラルドカラー */
+    input[type="range"].slider-emerald::-webkit-slider-thumb {
+      background: #059669;
+      box-shadow: 0 2px 6px rgba(5, 150, 105, 0.45);
+    }
+    input[type="range"].slider-emerald::-webkit-slider-thumb:hover,
+    input[type="range"].slider-emerald::-webkit-slider-thumb:active {
+      background: #047857;
+    }
+    input[type="range"].slider-emerald::-moz-range-thumb {
+      background: #059669;
+      box-shadow: 0 2px 6px rgba(5, 150, 105, 0.45);
+    }
+
+    /* 充電時間スライダー用のアンバーカラー */
+    input[type="range"].slider-amber::-webkit-slider-thumb {
+      background: #d97706;
+      box-shadow: 0 2px 6px rgba(217, 119, 6, 0.45);
+    }
+    input[type="range"].slider-amber::-webkit-slider-thumb:hover,
+    input[type="range"].slider-amber::-webkit-slider-thumb:active {
+      background: #b45309;
+    }
+    input[type="range"].slider-amber::-moz-range-thumb {
+      background: #d97706;
+      box-shadow: 0 2px 6px rgba(217, 119, 6, 0.45);
+    }
+
+    /* 数値入力欄のスピナー非表示・スッキリ表示 */
+    input[type="number"]::-webkit-inner-spin-button,
+    input[type="number"]::-webkit-outer-spin-button {
+      -webkit-appearance: none;
+      margin: 0;
+    }
+    input[type="number"] {
+      -moz-appearance: textfield;
+    }
+
+    /* バッテリー充電ゲージのシマーアニメーション */
+    @keyframes chargeShimmer {
+      0% {
+        transform: translateX(-100%);
+      }
+      100% {
+        transform: translateX(100%);
+      }
+    }
+    .charge-shimmer::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      background: linear-gradient(
+        90deg,
+        rgba(255, 255, 255, 0) 0%,
+        rgba(255, 255, 255, 0.35) 50%,
+        rgba(255, 255, 255, 0) 100%
+      );
+      animation: chargeShimmer 2.4s infinite ease-in-out;
+    }
+  </style>
+</head>
+<body class="min-h-screen">
+  <div class="max-w-5xl mx-auto">
+    <!-- ヘッダー -->
+    <header class="mb-4 sm:mb-6 bg-slate-900 text-white rounded-2xl p-4 sm:p-6 shadow-sm flex items-center justify-between gap-3">
+      <div>
+        <h1 class="text-lg sm:text-2xl font-bold tracking-tight text-white">
+          EV 充電シミュレーター
+        </h1>
+        <p class="text-xs text-slate-300 mt-0.5">
+          目標充電量・目標距離・充電時間から逆算
+        </p>
+      </div>
+      <button
+        id="resetBtn"
+        type="button"
+        class="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-slate-800 border border-slate-700 text-xs sm:text-sm font-semibold text-slate-100 hover:bg-slate-700 active:scale-95 transition shadow-sm shrink-0"
+      >
+        <svg class="w-3.5 h-3.5 text-sky-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+        </svg>
+        リセット
+      </button>
+    </header>
+
+    <!-- メイングリッド -->
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-4 sm:gap-6">
+      
+      <!-- 左カラム：入力操作パネル -->
+      <section class="lg:col-span-7 bg-white rounded-2xl shadow-sm border border-slate-200/80 p-4 sm:p-6 space-y-4 sm:space-y-5">
+        <!-- 0. 計算モード切り替えタブ -->
+        <div class="space-y-1.5">
+          <div class="flex items-center justify-between">
+            <span class="text-xs sm:text-sm font-bold text-slate-700">計算の基準</span>
+            <span class="text-[11px] text-slate-400">選んだ色で下の項目が切り替わります</span>
+          </div>
+          <div class="grid grid-cols-3 gap-1.5 p-1 bg-slate-100 rounded-xl border border-slate-200/80" role="tablist">
+            <button
+              type="button"
+              data-mode="soc"
+              class="calc-mode-btn py-2 px-1.5 rounded-lg text-xs sm:text-sm font-bold bg-sky-600 text-white shadow-sm border border-sky-600 transition flex items-center justify-center gap-1"
+            >
+              <span>目標充電量</span>
+            </button>
+            <button
+              type="button"
+              data-mode="distance"
+              class="calc-mode-btn py-2 px-1.5 rounded-lg text-xs sm:text-sm font-bold text-emerald-800 hover:bg-emerald-50/80 transition flex items-center justify-center gap-1"
+            >
+              <span>目標距離</span>
+            </button>
+            <button
+              type="button"
+              data-mode="time"
+              class="calc-mode-btn py-2 px-1.5 rounded-lg text-xs sm:text-sm font-bold text-amber-800 hover:bg-amber-50/80 transition flex items-center justify-center gap-1"
+            >
+              <span>充電時間</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- 1. バッテリー残量・目標値入力エリア -->
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <!-- 左：現在のバッテリー残量 -->
+          <div class="bg-slate-50 rounded-xl p-3 border border-slate-200/80 space-y-2">
+            <div class="flex justify-between items-center">
+              <label for="currentSocSlider" class="text-xs font-bold text-slate-700">現在の残量</label>
+              <div class="flex items-center gap-1">
+                <button id="currentSocMinusBtn" type="button" class="w-7 h-7 rounded-lg bg-white border border-slate-300 text-slate-700 font-bold hover:bg-slate-100 active:scale-95 transition flex items-center justify-center">−</button>
+                <span class="min-w-[3.2rem] text-center">
+                  <span id="currentSocValue" class="text-base font-bold text-slate-900">20</span><span class="text-xs font-medium text-slate-500">%</span>
+                </span>
+                <button id="currentSocPlusBtn" type="button" class="w-7 h-7 rounded-lg bg-white border border-slate-300 text-slate-700 font-bold hover:bg-slate-100 active:scale-95 transition flex items-center justify-center">＋</button>
+              </div>
+            </div>
+
+            <div class="grid grid-cols-4 gap-1">
+              <button type="button" data-soc="10" class="current-soc-preset-btn py-1 rounded-lg text-xs font-bold border border-slate-200 bg-white text-slate-700 hover:bg-slate-100 transition">10%</button>
+              <button type="button" data-soc="20" class="current-soc-preset-btn py-1 rounded-lg text-xs font-bold border border-slate-700 bg-slate-700 text-white transition">20%</button>
+              <button type="button" data-soc="30" class="current-soc-preset-btn py-1 rounded-lg text-xs font-bold border border-slate-200 bg-white text-slate-700 hover:bg-slate-100 transition">30%</button>
+              <button type="button" data-soc="50" class="current-soc-preset-btn py-1 rounded-lg text-xs font-bold border border-slate-200 bg-white text-slate-700 hover:bg-slate-100 transition">50%</button>
+            </div>
+
+            <input id="currentSocSlider" type="range" min="0" max="99" step="1" value="20" />
+          </div>
+
+          <!-- 右A：目標充電量（%）モード用パネル -->
+          <div id="panelTargetSoc" class="bg-sky-50/80 rounded-xl p-3 border border-sky-200 space-y-2">
+            <div class="flex justify-between items-center">
+              <label for="targetSocSlider" class="text-xs font-bold text-sky-900">目標の充電量</label>
+              <div class="flex items-center gap-1">
+                <button id="targetSocMinusBtn" type="button" class="w-7 h-7 rounded-lg bg-white border border-sky-300 text-sky-800 font-bold hover:bg-sky-100 active:scale-95 transition flex items-center justify-center">−</button>
+                <span class="min-w-[3.2rem] text-center">
+                  <span id="targetSocValue" class="text-base font-bold text-sky-700">70</span><span class="text-xs font-medium text-sky-600">%</span>
+                </span>
+                <button id="targetSocPlusBtn" type="button" class="w-7 h-7 rounded-lg bg-white border border-sky-300 text-sky-800 font-bold hover:bg-sky-100 active:scale-95 transition flex items-center justify-center">＋</button>
+              </div>
+            </div>
+
+            <div class="grid grid-cols-4 gap-1">
+              <button type="button" data-soc="50" class="target-soc-preset-btn py-1 rounded-lg text-xs font-bold border border-sky-200 bg-white text-sky-900 hover:bg-sky-100 transition">50%</button>
+              <button type="button" data-soc="60" class="target-soc-preset-btn py-1 rounded-lg text-xs font-bold border border-sky-200 bg-white text-sky-900 hover:bg-sky-100 transition">60%</button>
+              <button type="button" data-soc="70" class="target-soc-preset-btn py-1 rounded-lg text-xs font-bold border border-sky-600 bg-sky-600 text-white transition">70%</button>
+              <button type="button" data-soc="80" class="target-soc-preset-btn py-1 rounded-lg text-xs font-bold border border-sky-200 bg-white text-sky-900 hover:bg-sky-100 transition">80%</button>
+            </div>
+
+            <input id="targetSocSlider" type="range" min="1" max="100" step="1" value="70" />
+          </div>
+
+          <!-- 右B：目標距離（トータルkm）モード用パネル -->
+          <div id="panelTargetDistance" class="hidden bg-emerald-50/80 rounded-xl p-3 border border-emerald-200 space-y-2">
+            <div class="flex justify-between items-center gap-1">
+              <label for="targetDistanceInput" class="text-xs font-bold text-emerald-900">目標距離 (合計)</label>
+              <div class="flex items-center gap-1 bg-white border border-emerald-300 focus-within:border-emerald-600 rounded-lg px-2 py-0.5">
+                <input
+                  id="targetDistanceInput"
+                  type="number"
+                  inputmode="numeric"
+                  enterkeyhint="done"
+                  min="0"
+                  max="1000"
+                  step="5"
+                  value="357"
+                  class="w-16 text-right text-base font-bold text-emerald-700 bg-transparent focus:outline-none"
+                />
+                <span class="text-xs font-medium text-emerald-600">km</span>
+              </div>
+            </div>
+
+            <div class="grid grid-cols-4 gap-1">
+              <button type="button" data-km="100" class="distance-preset-btn py-1 px-1 rounded-lg text-xs font-bold border border-emerald-200 bg-white text-emerald-900 hover:bg-emerald-100 transition">100km</button>
+              <button type="button" data-km="200" class="distance-preset-btn py-1 px-1 rounded-lg text-xs font-bold border border-emerald-200 bg-white text-emerald-900 hover:bg-emerald-100 transition">200km</button>
+              <button type="button" data-km="300" class="distance-preset-btn py-1 px-1 rounded-lg text-xs font-bold border border-emerald-200 bg-white text-emerald-900 hover:bg-emerald-100 transition">300km</button>
+              <button type="button" data-km="400" class="distance-preset-btn py-1 px-1 rounded-lg text-xs font-bold border border-emerald-200 bg-white text-emerald-900 hover:bg-emerald-100 transition">400km</button>
+            </div>
+
+            <input id="targetDistanceSlider" class="slider-emerald" type="range" min="10" max="520" step="5" value="357" />
+
+            <div class="flex justify-between text-[10px] font-medium text-emerald-800/80">
+              <span id="currentRangeHint">現在 102km</span>
+              <span id="maxTotalDistanceHint">最大 511km</span>
+            </div>
+          </div>
+
+          <!-- 右C：充電時間（分）モード用パネル -->
+          <div id="panelTargetTime" class="hidden bg-amber-50/80 rounded-xl p-3 border border-amber-200 space-y-2">
+            <div class="flex justify-between items-center gap-1">
+              <label for="targetTimeInput" class="text-xs font-bold text-amber-900">充電する時間</label>
+              <div class="flex items-center gap-1 bg-white border border-amber-300 focus-within:border-amber-600 rounded-lg px-2 py-0.5">
+                <input
+                  id="targetTimeInput"
+                  type="number"
+                  inputmode="numeric"
+                  enterkeyhint="done"
+                  min="1"
+                  max="1440"
+                  step="5"
+                  value="30"
+                  class="w-14 text-right text-base font-bold text-amber-700 bg-transparent focus:outline-none"
+                />
+                <span class="text-xs font-medium text-amber-600">分</span>
+              </div>
+            </div>
+
+            <div class="grid grid-cols-4 gap-1">
+              <button type="button" data-mins="15" class="time-preset-btn py-1 px-1 rounded-lg text-xs font-bold border border-amber-200 bg-white text-amber-900 hover:bg-amber-100 transition">15分</button>
+              <button type="button" data-mins="30" class="time-preset-btn py-1 px-1 rounded-lg text-xs font-bold border border-amber-200 bg-white text-amber-900 hover:bg-amber-100 transition">30分</button>
+              <button type="button" data-mins="60" class="time-preset-btn py-1 px-1 rounded-lg text-xs font-bold border border-amber-200 bg-white text-amber-900 hover:bg-amber-100 transition">1時間</button>
+              <button type="button" data-mins="180" class="time-preset-btn py-1 px-1 rounded-lg text-xs font-bold border border-amber-200 bg-white text-amber-900 hover:bg-amber-100 transition">3時間</button>
+            </div>
+
+            <input id="targetTimeSlider" class="slider-amber" type="range" min="5" max="480" step="5" value="30" />
+
+            <div class="flex justify-between text-[10px] font-medium text-amber-800/80">
+              <span id="targetTimeFormattedLabel">30分</span>
+              <span id="fullChargeTimeHint">満充電 約1時間30分</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- 2. 車種プリセット & 季節 -->
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div class="space-y-1.5">
+            <div class="flex items-center justify-between">
+              <span class="text-xs sm:text-sm font-semibold text-slate-700">車種 (運用実効容量)</span>
+              <span id="socRuleHint" class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-sky-50 text-sky-700">推奨SoC 20〜70%</span>
+            </div>
+            <div class="grid grid-cols-2 gap-1.5" id="carPresets">
+              <button
+                type="button"
+                data-car="leaf"
+                data-cap="75"
+                data-eff="7.4"
+                class="car-preset-btn flex flex-col items-start justify-between px-2.5 py-2 rounded-xl text-xs font-bold border-2 border-sky-600 bg-sky-600 text-white shadow-sm transition"
+              >
+                <span>リーフ ZE2 (75kWh)</span>
+                <span class="text-[10px] font-medium opacity-90">実測 7.4km/kWh</span>
+              </button>
+              <button
+                type="button"
+                data-car="sakura"
+                data-cap="19"
+                data-eff="8.9"
+                class="car-preset-btn flex flex-col items-start justify-between px-2.5 py-2 rounded-xl text-xs font-bold border-2 border-slate-200 bg-slate-50 text-slate-700 hover:bg-sky-50 hover:border-sky-300 transition"
+              >
+                <span>サクラ (19kWh)</span>
+                <span class="text-[10px] font-medium opacity-80">実測 8.9km/kWh</span>
+              </button>
+            </div>
+          </div>
+
+          <!-- 季節・気候補正ボタン -->
+          <div class="space-y-1.5">
+            <div class="flex items-center justify-between">
+              <span class="text-xs sm:text-sm font-semibold text-slate-700">季節 (実測・運用ルール)</span>
+              <span id="seasonBadge" class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-slate-100 text-slate-600">春・秋 / 実測値</span>
+            </div>
+            <div class="grid grid-cols-3 gap-1.5" id="seasonPresets">
+              <button
+                type="button"
+                data-season="mild"
+                class="season-preset-btn py-2 px-1 rounded-xl text-xs font-bold border-2 border-sky-600 bg-sky-600 text-white shadow-sm transition flex flex-col items-center justify-center"
+              >
+                <span>🌸 春・秋</span>
+                <span class="text-[10px] font-medium opacity-90">実測値</span>
+              </button>
+              <button
+                type="button"
+                data-season="summer"
+                class="season-preset-btn py-2 px-1 rounded-xl text-xs font-bold border-2 border-slate-200 bg-slate-50 text-slate-700 hover:bg-orange-50 hover:border-orange-300 transition flex flex-col items-center justify-center"
+              >
+                <span>☀️ 夏</span>
+                <span class="text-[10px] font-medium opacity-80">冷房 -6%</span>
+              </button>
+              <button
+                type="button"
+                data-season="winter"
+                class="season-preset-btn py-2 px-1 rounded-xl text-xs font-bold border-2 border-slate-200 bg-slate-50 text-slate-700 hover:bg-indigo-50 hover:border-indigo-300 transition flex flex-col items-center justify-center"
+              >
+                <span>❄️ 冬</span>
+                <span class="text-[10px] font-medium opacity-80">冬実測値</span>
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- 3. 平均電費 -->
+        <div class="space-y-1.5">
+          <div class="flex justify-between items-center gap-2">
+            <div class="flex items-center gap-1.5 flex-wrap">
+              <label for="efficiencyInput" class="text-xs sm:text-sm font-semibold text-slate-700">基準電費</label>
+              <span id="effectiveEfficiencyHint" class="hidden text-[11px] font-bold px-2 py-0.5 rounded-md bg-indigo-50 text-indigo-700 border border-indigo-200">
+                実効電費: 6.4 km/kWh
+              </span>
+            </div>
+            <div class="flex items-center gap-1 bg-slate-50 border border-slate-300 focus-within:border-sky-500 focus-within:bg-white rounded-lg px-2 py-0.5 transition shrink-0">
+              <input
+                id="efficiencyInput"
+                type="number"
+                inputmode="decimal"
+                enterkeyhint="done"
+                min="1.0"
+                max="20.0"
+                step="0.1"
+                value="7.4"
+                class="w-16 text-right text-base sm:text-lg font-bold text-sky-700 bg-transparent focus:outline-none"
+              />
+              <span class="text-[11px] font-medium text-slate-500">km/kWh</span>
+            </div>
+          </div>
+          <input id="efficiencySlider" type="range" min="3.0" max="12.0" step="0.1" value="7.4" />
+        </div>
+
+        <!-- 3.5 ワンタップ充電シーン連携（出力＋課金方式＋単価を一括設定） -->
+        <div class="space-y-1.5">
+          <div class="flex items-center justify-between">
+            <span class="text-xs sm:text-sm font-semibold text-slate-700">よく使う充電シーン</span>
+            <span class="text-[10px] text-slate-400">出力と単価を一発切替</span>
+          </div>
+          <div class="grid grid-cols-3 gap-1.5" id="scenePresets">
+            <button type="button" data-scene="home_night" data-kw="6" data-billing="kwh" data-rate="27.91" class="scene-preset-btn py-1.5 px-1.5 sm:px-2 rounded-xl text-left border border-slate-200 bg-slate-50 hover:bg-sky-50 hover:border-sky-300 transition">
+              <div class="text-[10px] sm:text-[11px] font-bold text-slate-800 truncate">🌙 自宅V2H深夜</div>
+              <div class="text-[10px] text-slate-500">6kW / 27.91円</div>
+            </button>
+            <button type="button" data-scene="flash_150" data-kw="150" data-billing="kwh" data-rate="44" class="scene-preset-btn py-1.5 px-1.5 sm:px-2 rounded-xl text-left border border-slate-200 bg-slate-50 hover:bg-sky-50 hover:border-sky-300 transition">
+              <div class="text-[10px] sm:text-[11px] font-bold text-slate-800 truncate">⚡ FLASH 150kW</div>
+              <div class="text-[10px] text-slate-500">150kW / 44円</div>
+            </button>
+            <button type="button" data-scene="fast_min" data-kw="50" data-billing="min" data-rate="55" class="scene-preset-btn py-1.5 px-1.5 sm:px-2 rounded-xl text-left border border-slate-200 bg-slate-50 hover:bg-sky-50 hover:border-sky-300 transition">
+              <div class="text-[10px] sm:text-[11px] font-bold text-slate-800 truncate">⏱️ 急速50kW(分)</div>
+              <div class="text-[10px] text-slate-500">50kW / 55円/分</div>
+            </button>
+          </div>
+        </div>
+
+        <!-- 4. 充電器出力（プリセット + スライダー 3〜150kW） -->
+        <div class="space-y-2">
+          <div class="flex justify-between items-center">
+            <label for="powerSlider" class="text-xs sm:text-sm font-semibold text-slate-700">充電器出力</label>
+            <div class="flex items-center gap-1.5 flex-wrap justify-end">
+              <span id="carPowerCapNote" class="hidden px-1.5 py-0.5 rounded text-[10px] font-bold bg-amber-100 text-amber-800">車側上限 30kW</span>
+              <span id="winterPowerNote" class="hidden px-1.5 py-0.5 rounded text-[10px] font-bold bg-indigo-100 text-indigo-800">冬期低温制御</span>
+              <span id="chargerTypeBadge" class="px-2 py-0.5 rounded-md text-[11px] font-semibold bg-amber-100 text-amber-800">急速充電</span>
+              <div>
+                <span id="powerValue" class="text-base sm:text-xl font-bold text-sky-700">50</span>
+                <span class="text-xs font-medium text-slate-500">kW</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-3 sm:grid-cols-6 gap-1.5" id="powerPresets">
+            <button type="button" data-kw="3" class="power-preset-btn py-2 px-1.5 rounded-lg text-xs font-bold border border-slate-200 bg-slate-50 text-slate-700 hover:bg-sky-50 transition">普通 3kW</button>
+            <button type="button" data-kw="6" class="power-preset-btn py-2 px-1.5 rounded-lg text-xs font-bold border border-slate-200 bg-slate-50 text-slate-700 hover:bg-sky-50 transition">V2H 6kW</button>
+            <button type="button" data-kw="30" class="power-preset-btn py-2 px-1.5 rounded-lg text-xs font-bold border border-slate-200 bg-slate-50 text-slate-700 hover:bg-sky-50 transition">急速 30kW</button>
+            <button type="button" data-kw="50" class="power-preset-btn py-2 px-1.5 rounded-lg text-xs font-bold border border-sky-600 bg-sky-600 text-white shadow-sm transition">急速 50kW</button>
+            <button type="button" data-kw="90" class="power-preset-btn py-2 px-1.5 rounded-lg text-xs font-bold border border-slate-200 bg-slate-50 text-slate-700 hover:bg-sky-50 transition">急速 90kW</button>
+            <button type="button" data-kw="150" class="power-preset-btn py-2 px-1.5 rounded-lg text-xs font-bold border border-slate-200 bg-slate-50 text-slate-700 hover:bg-sky-50 transition">FLASH 150kW</button>
+          </div>
+
+          <input id="powerSlider" type="range" min="3" max="150" step="1" value="50" />
+        </div>
+
+        <!-- 5. 電気単価（kWh課金 / 分課金の切替対応） -->
+        <div class="space-y-2">
+          <div class="flex justify-between items-center gap-2 flex-wrap">
+            <div class="flex items-center gap-2">
+              <label for="rateInput" class="text-xs sm:text-sm font-semibold text-slate-700">充電単価</label>
+              <div class="inline-flex p-0.5 bg-slate-100 rounded-lg border border-slate-200 text-[11px] font-bold">
+                <button type="button" data-billing="kwh" class="billing-mode-btn px-2 py-0.5 rounded-md bg-sky-600 text-white shadow-sm transition">kWh課金</button>
+                <button type="button" data-billing="min" class="billing-mode-btn px-2 py-0.5 rounded-md text-slate-600 hover:text-slate-900 transition">分課金</button>
+              </div>
+            </div>
+            <div class="flex items-center gap-1 bg-slate-50 border border-slate-300 focus-within:border-sky-500 focus-within:bg-white rounded-lg px-2 py-0.5 transition">
+              <input
+                id="rateInput"
+                type="number"
+                inputmode="decimal"
+                enterkeyhint="done"
+                min="0"
+                max="300"
+                step="0.01"
+                value="27.91"
+                class="w-16 text-right text-base sm:text-lg font-bold text-sky-700 bg-transparent focus:outline-none"
+              />
+              <span id="rateUnitLabel" class="text-[11px] font-medium text-slate-500">円/kWh</span>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-3 gap-1.5" id="ratePresets">
+            <button type="button" data-rate="27.91" class="rate-preset-btn py-2 px-1.5 rounded-lg text-[11px] sm:text-xs font-bold border border-sky-600 bg-sky-600 text-white shadow-sm transition">
+              深夜 27.91円
+            </button>
+            <button type="button" data-rate="35.81" class="rate-preset-btn py-2 px-1.5 rounded-lg text-[11px] sm:text-xs font-bold border border-slate-200 bg-slate-50 text-slate-700 hover:bg-sky-50 transition">
+              昼間 35.81円
+            </button>
+            <button type="button" data-rate="44" class="rate-preset-btn py-2 px-1.5 rounded-lg text-[11px] sm:text-xs font-bold border border-slate-200 bg-slate-50 text-slate-700 hover:bg-sky-50 transition">
+              FLASH等 44円
+            </button>
+          </div>
+
+          <input id="rateSlider" type="range" min="0" max="100" step="0.01" value="27.91" />
+        </div>
+
+        <!-- 6. 実測データ学習・キャリブレーション -->
+        <details id="calibrationDetails" class="bg-slate-50 rounded-xl border border-slate-200/90 overflow-hidden">
+          <summary class="px-3.5 py-2.5 text-xs sm:text-sm font-bold text-slate-700 cursor-pointer select-none flex items-center justify-between hover:bg-slate-100/80 transition">
+            <span class="flex items-center gap-1.5">
+              <span>📊 実測データから精度補正・保存</span>
+              <span id="savedCalibBadge" class="hidden px-1.5 py-0.5 rounded text-[10px] font-bold bg-emerald-100 text-emerald-800">学習済</span>
+            </span>
+            <span class="text-[11px] font-medium text-slate-400">タップで開閉</span>
+          </summary>
+          <div class="p-3.5 pt-2 border-t border-slate-200/80 space-y-3 bg-white">
+            <p class="text-[11px] text-slate-500">
+              ドライブコンピュータに表示された「平均電費」や「区間距離」を入力して、選択中の車種・季節に記憶できます。
+            </p>
+
+            <!-- ① ドライブコンピュータから平均電費を保存 -->
+            <div class="bg-slate-50 p-2.5 rounded-lg border border-slate-200/70 space-y-2">
+              <div class="text-xs font-bold text-slate-700">① メーターの平均電費を保存</div>
+              <div class="grid grid-cols-3 gap-1.5 items-end">
+                <div>
+                  <label class="text-[10px] text-slate-500 block mb-0.5">平均電費 (km/kWh)</label>
+                  <input id="calibDirectEff" type="number" inputmode="decimal" enterkeyhint="done" step="0.1" placeholder="例: 6.8" class="w-full px-2 py-1 text-base font-bold bg-white border border-slate-300 rounded-md" />
+                </div>
+                <div>
+                  <label class="text-[10px] text-slate-500 block mb-0.5">区間距離 (任意/km)</label>
+                  <input id="calibDriveKm" type="number" inputmode="decimal" enterkeyhint="done" step="0.1" placeholder="例: 35.7" class="w-full px-2 py-1 text-base font-bold bg-white border border-slate-300 rounded-md" />
+                </div>
+                <button id="applyDirectEffBtn" type="button" class="py-2 px-2 rounded-md bg-sky-600 text-white text-xs font-bold hover:bg-sky-700 active:scale-95 transition">
+                  電費を保存
+                </button>
+              </div>
+            </div>
+
+            <!-- ② 実充電データから充電スピード係数を逆算 -->
+            <div class="bg-slate-50 p-2.5 rounded-lg border border-slate-200/70 space-y-2">
+              <div class="flex justify-between items-center">
+                <span class="text-xs font-bold text-slate-700">② 実充電から速度補正を反映</span>
+                <span id="powerCalibFactorLabel" class="text-[10px] font-bold text-sky-700">速度補正: 100%</span>
+              </div>
+              <div class="grid grid-cols-3 gap-1.5 items-end">
+                <div>
+                  <label class="text-[10px] text-slate-500 block mb-0.5">充電時間 (分)</label>
+                  <input id="calibChargeMins" type="number" inputmode="numeric" enterkeyhint="done" placeholder="例: 11" class="w-full px-2 py-1 text-base font-bold bg-white border border-slate-300 rounded-md" />
+                </div>
+                <div>
+                  <label class="text-[10px] text-slate-500 block mb-0.5">増加量 (%)</label>
+                  <input id="calibGainedSoc" type="number" inputmode="decimal" enterkeyhint="done" placeholder="例: 39" class="w-full px-2 py-1 text-base font-bold bg-white border border-slate-300 rounded-md" />
+                </div>
+                <button id="applyChargeCalibBtn" type="button" class="py-2 px-2 rounded-md bg-emerald-600 text-white text-xs font-bold hover:bg-emerald-700 active:scale-95 transition">
+                  速度を学習
+                </button>
+              </div>
+            </div>
+
+            <div class="flex items-center justify-between pt-1">
+              <span id="calibStatusMsg" class="text-[11px] font-medium text-emerald-700"></span>
+              <button id="clearCalibBtn" type="button" class="text-[11px] text-slate-400 hover:text-rose-600 underline">
+                学習データを初期化
+              </button>
+            </div>
+
+            <!-- Keep共有 / Gemini分析ログコピー -->
+            <div class="pt-2 border-t border-slate-200/80 flex gap-2">
+              <button id="copyLogBtn" type="button" class="flex-1 py-2 px-2.5 rounded-lg bg-slate-800 text-white text-xs font-bold hover:bg-slate-700 active:scale-95 transition flex items-center justify-center gap-1">
+                <span>📋 分析用ログをコピー</span>
+              </button>
+              <button id="shareKeepBtn" type="button" class="flex-1 py-2 px-2.5 rounded-lg bg-amber-500 text-white text-xs font-bold hover:bg-amber-600 active:scale-95 transition flex items-center justify-center gap-1">
+                <span>📝 Keep等に共有</span>
+              </button>
+            </div>
+          </div>
+        </details>
+      </section>
+
+      <!-- 右カラム：リアルタイム計算結果ダッシュボード -->
+      <section class="lg:col-span-5 flex flex-col gap-3.5 sm:gap-4">
+        
+        <!-- 充電時間の目安（どのモードでも常に大きく目立つ専用ハイライトカード） -->
+        <div id="timeHighlightCard" class="bg-slate-900 text-white rounded-2xl p-4 sm:p-5 shadow-md border border-slate-800 relative overflow-hidden">
+          <div class="flex items-center justify-between gap-2 mb-1">
+            <div class="flex items-center gap-1.5">
+              <span class="inline-flex items-center justify-center w-6 h-6 rounded-lg bg-amber-400/20 text-amber-300 border border-amber-400/30">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M12 6v6l4 2m6-2a10 10 0 11-20 0 10 10 0 0120 0z" />
+                </svg>
+              </span>
+              <span class="text-xs sm:text-sm font-bold text-slate-200 tracking-wide">所要充電時間</span>
+            </div>
+            <span id="completionTimeBadge" class="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-amber-400/15 text-amber-300 border border-amber-400/30">
+              完了目安 --:--頃
+            </span>
+          </div>
+
+          <div class="my-1.5 flex items-baseline justify-between gap-2 flex-wrap">
+            <div id="heroTimeValue" class="text-4xl sm:text-5xl font-black tracking-tight text-amber-300 leading-none">
+              52<span class="text-xl sm:text-2xl font-bold text-amber-200/90 ml-0.5">分</span>
+            </div>
+            <span id="heroTimeSubText" class="text-xs sm:text-sm font-bold text-slate-300 bg-slate-800/90 px-2.5 py-1 rounded-lg border border-slate-700">
+              20% → 70% (+50%)
+            </span>
+          </div>
+
+          <!-- 急速充電 30分上限アラート -->
+          <div id="fastLimitAlert" class="hidden mt-2 px-2.5 py-1.5 rounded-lg bg-rose-500/20 border border-rose-400/40 text-rose-200 text-[11px] font-semibold flex items-center gap-1.5">
+            <span>⚠️</span>
+            <span>一般的な急速充電器の1回上限（30分）を超過しています</span>
+          </div>
+
+          <!-- バッテリー残量バー -->
+          <div class="mt-3 pt-2.5 border-t border-slate-800/90">
+            <div id="capLimitNotice" class="hidden mb-2 px-2.5 py-1 rounded-lg bg-amber-500/20 border border-amber-400/40 text-amber-200 text-[11px] font-medium">
+              ※100%満充電の上限で計算しています。
+            </div>
+            <div class="flex items-center gap-1.5">
+              <div class="relative flex-1 h-8 bg-slate-800 rounded-lg p-1 border border-slate-700 overflow-hidden">
+                <div class="w-full h-full rounded bg-slate-950/70 relative overflow-hidden flex">
+                  <div
+                    id="barCurrent"
+                    class="h-full bg-sky-500 transition-all duration-300 ease-out flex items-center justify-center text-[11px] font-bold text-white overflow-hidden"
+                    style="width: 20%;"
+                  >
+                    <span id="barCurrentLabel">20%</span>
+                  </div>
+                  <div
+                    id="barAdded"
+                    class="relative charge-shimmer h-full bg-emerald-400 transition-all duration-300 ease-out flex items-center justify-center text-[11px] font-bold text-slate-950 overflow-hidden"
+                    style="width: 50%;"
+                  >
+                    <span id="barAddedLabel" class="relative z-10">+50%</span>
+                  </div>
+                </div>
+              </div>
+              <div class="w-1.5 h-4 bg-slate-600 rounded-r-sm"></div>
+            </div>
+            <div class="flex justify-between items-center text-[11px] text-slate-400 mt-1.5">
+              <div class="flex items-center gap-3">
+                <span class="inline-flex items-center gap-1">
+                  <span class="w-2 h-2 rounded-sm bg-sky-500"></span>現在 <strong id="legendCurrent" class="text-slate-200">20</strong>%
+                </span>
+                <span class="inline-flex items-center gap-1">
+                  <span class="w-2 h-2 rounded-sm bg-emerald-400"></span>充電後 <strong id="legendTarget" class="text-slate-200">70</strong>%
+                </span>
+              </div>
+              <span id="efficiencyNoteBadge">効率90%換算</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- ☀️ 八王子の天気予報 ＆ 太陽光発電連携カード -->
+        <div id="weatherSolarCard" class="bg-white rounded-2xl border border-slate-200/80 shadow-sm p-4 space-y-3">
+          <div class="flex items-center justify-between gap-2">
+            <div class="flex items-center gap-1.5 flex-wrap">
+              <span class="text-xs sm:text-sm font-bold text-slate-800">🌤️ 八王子の天気・自宅太陽光余剰</span>
+              <span id="weatherStatusBadge" class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-sky-100 text-sky-800">
+                取得中...
+              </span>
+            </div>
+            <button
+              id="refreshWeatherBtn"
+              type="button"
+              class="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-[11px] font-bold text-slate-700 active:scale-95 transition shrink-0"
+            >
+              <span>🔄 更新</span>
+            </button>
+          </div>
+
+          <!-- 自宅設備スペックバッジ（シャープ4.9kW / パワコン4.5kW / ニチコンV2H / FIT21円） -->
+          <div class="flex flex-wrap items-center gap-1 text-[10px] font-semibold text-slate-600 bg-slate-50 px-2.5 py-1.5 rounded-lg border border-slate-200/70">
+            <span class="px-1.5 py-0.5 rounded bg-amber-100 text-amber-900 font-bold">SHARP 4.9kW (PCS 4.5kW)</span>
+            <span class="px-1.5 py-0.5 rounded bg-sky-100 text-sky-900 font-bold">ニチコンV2H VCG-666CN7</span>
+            <span class="px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-900 font-bold">FIT売電 21円</span>
+          </div>
+
+          <!-- 八王子 3日間天気予報ミニカード（今日・明日・明後日） -->
+          <div id="weatherForecastGrid" class="grid grid-cols-3 gap-1.5">
+            <div class="bg-slate-50 rounded-xl p-2 border border-slate-200/80 text-center">
+              <div class="text-[10px] font-bold text-slate-500">今日</div>
+              <div class="text-lg my-0.5">⏳</div>
+              <div class="text-[10px] font-bold text-slate-700">-- / --℃</div>
+            </div>
+            <div class="bg-slate-50 rounded-xl p-2 border border-slate-200/80 text-center">
+              <div class="text-[10px] font-bold text-slate-500">明日</div>
+              <div class="text-lg my-0.5">⏳</div>
+              <div class="text-[10px] font-bold text-slate-700">-- / --℃</div>
+            </div>
+            <div class="bg-slate-50 rounded-xl p-2 border border-slate-200/80 text-center">
+              <div class="text-[10px] font-bold text-slate-500">明後日</div>
+              <div class="text-lg my-0.5">⏳</div>
+              <div class="text-[10px] font-bold text-slate-700">-- / --℃</div>
+            </div>
+          </div>
+
+          <!-- 天気手動切替 -->
+          <div class="flex items-center justify-between gap-1.5">
+            <span class="text-[10px] font-semibold text-slate-500 shrink-0">天気想定:</span>
+            <div class="grid grid-cols-4 gap-1 flex-1">
+              <button type="button" data-weather-override="auto" class="weather-override-btn py-1 rounded-lg text-[10px] font-bold border border-sky-600 bg-sky-600 text-white transition">自動予報</button>
+              <button type="button" data-weather-override="sunny" class="weather-override-btn py-1 rounded-lg text-[10px] font-bold border border-slate-200 bg-slate-50 text-slate-700 hover:bg-amber-50 transition">☀️ 晴れ</button>
+              <button type="button" data-weather-override="cloudy" class="weather-override-btn py-1 rounded-lg text-[10px] font-bold border border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100 transition">⛅ 曇り</button>
+              <button type="button" data-weather-override="rainy" class="weather-override-btn py-1 rounded-lg text-[10px] font-bold border border-slate-200 bg-slate-50 text-slate-700 hover:bg-indigo-50 transition">☔ 雨・雪</button>
+            </div>
+          </div>
+
+          <!-- 太陽光発電システム設定＆余剰活用スイッチ -->
+          <div class="bg-amber-50/70 rounded-xl p-3 border border-amber-200/80 space-y-2">
+            <div class="flex items-center justify-between gap-2">
+              <span class="text-xs font-bold text-amber-950">☀️ 自宅太陽光・昼間EV余剰</span>
+              <span class="text-[11px] font-bold px-2 py-0.5 rounded-md bg-amber-100 text-amber-900 border border-amber-300/80">
+                4.9kW (PCS上限 4.5kW)
+              </span>
+            </div>
+
+            <label class="inline-flex items-center justify-start gap-2 pt-0.5 cursor-pointer select-none">
+              <span class="text-[11px] font-semibold text-amber-950">家庭昼間消費を除いた余剰を深夜計画に反映</span>
+              <input id="useSolarSurplusCheckbox" type="checkbox" checked class="w-4 h-4 shrink-0 accent-amber-600 rounded cursor-pointer" />
+            </label>
+
+            <div id="solarAdviceText" class="text-[11px] text-amber-900 bg-white/80 rounded-lg px-2.5 py-1.5 border border-amber-200/70 leading-relaxed">
+              八王子の天気予報と自宅実績データから昼間のEV余剰を試算します...
+            </div>
+          </div>
+        </div>
+
+        <!-- 自宅充電向け：深夜帯（1:00〜5:50）必要日数＆タイマー目安 -->
+        <div id="departureTimerCard" class="bg-white rounded-2xl border border-slate-200/80 shadow-sm p-4 space-y-2.5">
+          <div class="flex items-start justify-between gap-2">
+            <div>
+              <div class="flex items-center gap-1.5">
+                <span class="text-xs sm:text-sm font-bold text-slate-800">🌙 深夜充電の必要日数</span>
+                <span class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-700 border border-indigo-200/70">1:00〜5:50限定</span>
+              </div>
+              <p class="text-[11px] text-slate-500 mt-0.5">
+                1晩の深夜枠（最大4時間50分）で何回分必要かを表示
+              </p>
+            </div>
+            <span id="departureSummaryBadge" class="shrink-0 text-[11px] font-bold px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-800">
+              ✅ 1晩で完了
+            </span>
+          </div>
+
+          <!-- タイマー設定結果ボックス -->
+          <div id="timerResultBox" class="bg-sky-50/80 rounded-xl p-3 border border-sky-200 space-y-1.5">
+            <div class="flex items-center justify-between gap-2">
+              <span id="timerMainLabel" class="text-[11px] font-bold text-sky-900">今夜の深夜帯だけで完了します</span>
+              <span id="nightTariffBadge" class="text-[10px] font-bold px-2 py-0.5 rounded bg-emerald-100 text-emerald-800">
+                計 1晩
+              </span>
+            </div>
+            <div id="recommendedStartTime" class="text-lg sm:text-xl font-extrabold text-sky-800 tracking-tight">
+              01:00 開始 〜 01:52 終了
+            </div>
+            <p id="timerSubDetail" class="text-[11px] text-slate-600 leading-relaxed">
+              今夜の1晩で完了します（05:50まで残り余裕 3時間58分）
+            </p>
+          </div>
+        </div>
+
+        <!-- 結果カード一覧 -->
+        <div class="grid grid-cols-2 gap-3 sm:gap-4 flex-1">
+          
+          <!-- モード連動サブメインカード（目標達成サマリー） -->
+          <div id="primaryResultCard" class="col-span-2 bg-gradient-to-br from-sky-600 to-blue-700 text-white rounded-2xl p-4 shadow-sm flex flex-col justify-between transition-colors duration-200">
+            <div class="flex items-center justify-between">
+              <span id="primaryCardTitle" class="text-xs sm:text-sm font-semibold text-white/90">充電後の航続可能距離</span>
+              <span id="activeModeTag" class="px-2 py-0.5 rounded-md bg-white/20 text-white text-[11px] font-semibold">
+                目標充電量から算出
+              </span>
+            </div>
+            <div class="my-1 flex items-baseline gap-2 flex-wrap">
+              <span id="primaryCardValue" class="text-2xl sm:text-3xl font-extrabold tracking-tight">357km</span>
+              <span id="primaryCardSubValue" class="text-xs sm:text-sm font-semibold text-white/90">(+255km 増加)</span>
+            </div>
+            <p id="primaryCardDesc" class="text-[11px] text-white/90">
+              ※充電効率（普通/V2H 94%・急速 90%）と充電カーブを考慮した実用目安
+            </p>
+          </div>
+
+          <!-- 必要な充電電力量（kWh） -->
+          <div class="bg-white rounded-2xl p-3.5 sm:p-4 border border-slate-200/80 shadow-sm flex flex-col justify-between">
+            <span class="text-[11px] sm:text-xs font-semibold text-slate-500">充電電力量</span>
+            <div class="my-1">
+              <span id="energyResult" class="text-xl sm:text-2xl font-bold text-slate-900">37.0</span>
+              <span class="text-xs font-medium text-slate-500 ml-0.5">kWh</span>
+            </div>
+            <span class="text-[11px] text-slate-400">充電後: <strong id="afterSocCardText" class="text-slate-600">70%</strong></span>
+          </div>
+
+          <!-- 充電料金の目安（円） -->
+          <div class="bg-white rounded-2xl p-3.5 sm:p-4 border border-slate-200/80 shadow-sm flex flex-col justify-between">
+            <span class="text-[11px] sm:text-xs font-semibold text-slate-500">充電料金の目安</span>
+            <div class="my-1">
+              <span id="costResult" class="text-xl sm:text-2xl font-bold text-slate-900">1,148</span>
+              <span class="text-xs font-medium text-slate-500 ml-0.5">円</span>
+            </div>
+            <span id="costFormulaText" class="text-[11px] text-slate-400">供給 <span id="gridEnergyText">41.1kWh</span> × <span id="rateSummaryText">27.91円</span></span>
+          </div>
+
+          <!-- 充電後の航続可能距離目安 & 今回増える距離 -->
+          <div class="col-span-2 bg-white rounded-2xl p-4 border border-slate-200/80 shadow-sm flex items-center justify-between gap-3">
+            <div>
+              <div class="flex items-center gap-1.5">
+                <span class="text-[11px] sm:text-xs font-semibold text-slate-500 block">充電後の航続可能距離</span>
+                <span id="rangeSeasonTag" class="hidden text-[10px] font-bold px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-700">冬期補正済</span>
+              </div>
+              <div class="mt-0.5 flex items-baseline gap-1">
+                <span id="totalRangeResult" class="text-2xl sm:text-3xl font-bold text-slate-900">357</span>
+                <span class="text-xs sm:text-sm font-medium text-slate-500">km</span>
+              </div>
+              <span id="secondaryTimeSummary" class="text-[11px] text-slate-400 mt-0.5 block">電費 6.9 km/kWh 換算</span>
+            </div>
+            <div class="text-right bg-emerald-50 border border-emerald-200/70 rounded-xl px-3.5 py-2 shrink-0">
+              <span class="text-[11px] font-semibold text-emerald-800 block">今回増える距離</span>
+              <div class="mt-0.5">
+                <span id="addedRangeResult" class="text-xl sm:text-2xl font-bold text-emerald-600">+255</span>
+                <span class="text-xs font-semibold text-emerald-700 ml-0.5">km</span>
+              </div>
+            </div>
+          </div>
+
+        </div>
+      </section>
+    </div>
+
+    <!-- 注記 -->
+    <footer class="mt-6 text-center text-xs text-slate-500 space-y-1.5">
+      <p>※リーフZE2 B7実効75kWh（1%=0.75kWh・春7.4/冬6.4km/kWh）・サクラ19kWh（1%=0.19kWh・春8.9/冬8.3km/kWh・200V実測効率94%）および八王子自宅4.9kW（快晴23kWh基準）を反映しています。</p>
+      <p class="text-slate-400">※HTMLファイルをWeb公開してホーム画面に追加するとURLバーなしの全画面アプリとして起動します</p>
+    </footer>
+  </div>
+
+  <!-- スマホ向け下部固定サマリーバー（結果カードが画面外にあるときのみ表示） -->
+  <div
+    id="mobileStickyBar"
+    class="fixed bottom-0 inset-x-0 z-40 lg:hidden bg-slate-900/95 backdrop-blur-md text-white border-t border-slate-700/80 shadow-2xl px-4 py-2.5 transition-all duration-200"
+    style="padding-bottom: max(0.625rem, env(safe-area-inset-bottom));"
+  >
+    <div class="max-w-5xl mx-auto flex items-center justify-between gap-2">
+      <button id="stickyScrollBtn" type="button" class="flex-1 flex items-center justify-between gap-3 text-left active:opacity-80">
+        <div>
+          <div class="flex items-baseline gap-1.5">
+            <span class="text-[10px] font-semibold text-slate-400">所要</span>
+            <span id="stickyTimeValue" class="text-lg font-black text-amber-300 leading-none">52分</span>
+          </div>
+          <div id="stickyCompletionText" class="text-[10px] font-medium text-amber-200/80 mt-0.5">完了目安 --:--頃</div>
+        </div>
+        <div class="text-right">
+          <div class="text-xs font-bold text-white">
+            <span id="stickyCostValue">1,148</span><span class="text-[10px] font-normal text-slate-300">円</span>
+            <span class="text-slate-500 mx-1">/</span>
+            <span id="stickyRangeValue" class="text-emerald-300">357</span><span class="text-[10px] font-normal text-slate-300">km</span>
+          </div>
+          <div id="stickySocText" class="text-[10px] text-slate-400 mt-0.5">20% → 70%</div>
+        </div>
+      </button>
+      <button
+        id="stickyJumpIconBtn"
+        type="button"
+        aria-label="結果詳細へ移動"
+        class="shrink-0 px-2.5 py-2 rounded-xl bg-amber-400 text-slate-950 text-[11px] font-extrabold active:scale-95 transition"
+      >
+        詳細↓
+      </button>
+    </div>
+  </div>
+
+  <script>
+    // 実測データに基づく充電効率（5/16サクラ200V実測: 13.68kWh/14.525kWh = 94.2% → 普通/V2Hは94%、急速は90%）
+    function getChargingEfficiency(nominalPower) {
+      return Number(nominalPower) <= 6 ? 0.94 : 0.90;
+    }
+
+    // 季節ごとの補正係数（ログ実測値ベース：春・秋 / 夏冷房-6% / 冬実測値）
+    const SEASON_FACTORS = {
+      mild: {
+        label: '春・秋 / 実測値',
+        effFactor: 1.00,
+        fastPowerFactor: 1.00,
+        tagText: '',
+        badgeClass: 'text-[10px] font-bold px-1.5 py-0.5 rounded bg-slate-100 text-slate-600'
+      },
+      summer: {
+        label: '夏 (冷房 -6%)',
+        effFactor: 0.94,
+        fastPowerFactor: 0.96,
+        tagText: '夏期冷房補正済',
+        badgeClass: 'text-[10px] font-bold px-1.5 py-0.5 rounded bg-orange-100 text-orange-800'
+      },
+      winter: {
+        label: '冬実測ベース',
+        effFactor: 0.865,
+        fastPowerFactor: 0.92,
+        tagText: '冬期実測ベース',
+        badgeClass: 'text-[10px] font-bold px-1.5 py-0.5 rounded bg-indigo-100 text-indigo-800'
+      }
+    };
+
+    // 車種ごとの運用実効容量(kWh)・最大受入電力(kW)・季節別実測電費（2026年2〜10月ログ実績反映）
+    const CAR_SPECS = {
+      leaf: {
+        capacity: 75,
+        defaultEff: 7.4,
+        summerEff: 6.95,
+        winterEff: 6.4,
+        maxChargeKw: 152,
+        socGuides: {
+          mild: '推奨SoC 20〜70%',
+          summer: '夏推奨 20〜50/60%',
+          winter: '冬推奨 20〜80%'
+        }
+      },
+      sakura: {
+        capacity: 19,
+        defaultEff: 8.9,
+        summerEff: 8.35,
+        winterEff: 8.3,
+        maxChargeKw: 30,
+        socGuides: {
+          mild: '通勤1往復 約16.5%(28.5km)',
+          summer: '夏通勤 約18%消費目安',
+          winter: '冬実測 8.3km/kWh'
+        }
+      }
+    };
+
+    // 自宅太陽光・V2H設備スペック＆実測データ基準（八王子市丹木町・4.9kW定格・2026年5月実績反映）
+    const HOME_SOLAR_SPECS = {
+      panelKw: 4.9,            // 太陽光発電定格 4.9kW（シャープ瓦一体型モジュール）
+      pcsMaxKw: 4.5,           // パワコン定格出力 4.5kW（ピークカット上限）
+      fitSellRate: 21.00,      // FIT売電単価 21.00円/kWh（2020/5/29〜10年間）
+      nightBuyRate: 27.91,     // 深夜買電単価 27.91円/kWh（差額 +6.91円/kWhお得）
+      // 実績ログに基づく季節別の昼間帯家庭内ベース消費目安（kWh/日・エコキュート2.0kWh前後含む）
+      daytimeHouseLoad: {
+        mild: 4.8,             // 春・初夏（5月実測：宅内ベース＋エコキュート約2kWh）
+        summer: 6.0,           // 夏（日中冷房負荷込み）
+        winter: 7.0            // 冬（暖房・給湯負荷込み）
+      },
+      // 季節別の晴天時総発電係数（5月快晴実績 23.16kWh/日 に整合）
+      seasonGenFactor: {
+        mild: 1.00,
+        summer: 0.96,
+        winter: 0.85
+      }
+    };
+
+    // 現在の状態
+    let activeMode = 'soc';
+    let activeSeason = 'mild';
+    let activeCar = 'leaf';
+    let currentCapacity = 75;
+    let isManualEffOverride = false;
+    let activeBillingMode = 'kwh';
+    let weatherOverride = 'auto';
+    let hachiojiForecast = null;
+    let lastChargeMinutes = 0;
+
+    // ローカルストレージ保存キー
+    const STORAGE_KEY = 'ev_sim_calibration_v2';
+    const SETTINGS_STORAGE_KEY = 'ev_sim_user_settings_v3';
+
+    let calibrationData = {
+      effByCarSeason: {},
+      powerFactorByCar: { leaf: 1.0, sakura: 1.0 }
+    };
+
+    function loadCalibration() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          calibrationData = {
+            effByCarSeason: parsed.effByCarSeason || {},
+            powerFactorByCar: Object.assign({ leaf: 1.0, sakura: 1.0 }, parsed.powerFactorByCar || {})
+          };
+        }
+      } catch (e) {
+        console.warn('Failed to load calibration:', e);
+      }
+    }
+
+    function saveCalibration() {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(calibrationData));
+      } catch (e) {
+        console.warn('Failed to save calibration:', e);
+      }
+    }
+
+    loadCalibration();
+
+    // DOM要素の取得
+    const resetBtn = document.getElementById('resetBtn');
+    const modeButtons = document.querySelectorAll('.calc-mode-btn');
+    const seasonButtons = document.querySelectorAll('.season-preset-btn');
+    const seasonBadge = document.getElementById('seasonBadge');
+    const socRuleHint = document.getElementById('socRuleHint');
+    const effectiveEfficiencyHint = document.getElementById('effectiveEfficiencyHint');
+    const carPowerCapNote = document.getElementById('carPowerCapNote');
+    const winterPowerNote = document.getElementById('winterPowerNote');
+    const rangeSeasonTag = document.getElementById('rangeSeasonTag');
+
+    const panelTargetSoc = document.getElementById('panelTargetSoc');
+    const panelTargetDistance = document.getElementById('panelTargetDistance');
+    const panelTargetTime = document.getElementById('panelTargetTime');
+
+    // 現在の残量・目標入力
+    const currentSocSlider = document.getElementById('currentSocSlider');
+    const currentSocValue = document.getElementById('currentSocValue');
+    const currentSocMinusBtn = document.getElementById('currentSocMinusBtn');
+    const currentSocPlusBtn = document.getElementById('currentSocPlusBtn');
+    const currentSocPresetButtons = document.querySelectorAll('.current-soc-preset-btn');
+
+    const targetSocSlider = document.getElementById('targetSocSlider');
+    const targetSocValue = document.getElementById('targetSocValue');
+    const targetSocMinusBtn = document.getElementById('targetSocMinusBtn');
+    const targetSocPlusBtn = document.getElementById('targetSocPlusBtn');
+    const targetSocPresetButtons = document.querySelectorAll('.target-soc-preset-btn');
+
+    const targetDistanceInput = document.getElementById('targetDistanceInput');
+    const targetDistanceSlider = document.getElementById('targetDistanceSlider');
+    const distancePresetButtons = document.querySelectorAll('.distance-preset-btn');
+    const currentRangeHint = document.getElementById('currentRangeHint');
+    const maxTotalDistanceHint = document.getElementById('maxTotalDistanceHint');
+
+    const targetTimeInput = document.getElementById('targetTimeInput');
+    const targetTimeSlider = document.getElementById('targetTimeSlider');
+    const timePresetButtons = document.querySelectorAll('.time-preset-btn');
+    const targetTimeFormattedLabel = document.getElementById('targetTimeFormattedLabel');
+    const fullChargeTimeHint = document.getElementById('fullChargeTimeHint');
+
+    // 車種・電費・シーン・出力・単価
+    const carPresetButtons = document.querySelectorAll('.car-preset-btn');
+    const efficiencyInput = document.getElementById('efficiencyInput');
+    const efficiencySlider = document.getElementById('efficiencySlider');
+    const scenePresetButtons = document.querySelectorAll('.scene-preset-btn');
+    const powerSlider = document.getElementById('powerSlider');
+    const powerValue = document.getElementById('powerValue');
+    const chargerTypeBadge = document.getElementById('chargerTypeBadge');
+    const powerPresetButtons = document.querySelectorAll('.power-preset-btn');
+    const billingModeButtons = document.querySelectorAll('.billing-mode-btn');
+    const rateUnitLabel = document.getElementById('rateUnitLabel');
+    const rateInput = document.getElementById('rateInput');
+    const rateSlider = document.getElementById('rateSlider');
+    const ratePresetButtons = document.querySelectorAll('.rate-preset-btn');
+
+    // キャリブレーション用DOM
+    const savedCalibBadge = document.getElementById('savedCalibBadge');
+    const calibDirectEff = document.getElementById('calibDirectEff');
+    const calibDriveKm = document.getElementById('calibDriveKm');
+    const applyDirectEffBtn = document.getElementById('applyDirectEffBtn');
+    const calibChargeMins = document.getElementById('calibChargeMins');
+    const calibGainedSoc = document.getElementById('calibGainedSoc');
+    const applyChargeCalibBtn = document.getElementById('applyChargeCalibBtn');
+    const powerCalibFactorLabel = document.getElementById('powerCalibFactorLabel');
+    const calibStatusMsg = document.getElementById('calibStatusMsg');
+    const clearCalibBtn = document.getElementById('clearCalibBtn');
+    const copyLogBtn = document.getElementById('copyLogBtn');
+    const shareKeepBtn = document.getElementById('shareKeepBtn');
+
+    // 所要充電時間ハイライトカード＆バッテリーゲージ
+    const timeHighlightCard = document.getElementById('timeHighlightCard');
+    const completionTimeBadge = document.getElementById('completionTimeBadge');
+    const heroTimeValue = document.getElementById('heroTimeValue');
+    const heroTimeSubText = document.getElementById('heroTimeSubText');
+    const fastLimitAlert = document.getElementById('fastLimitAlert');
+    const capLimitNotice = document.getElementById('capLimitNotice');
+    const barCurrent = document.getElementById('barCurrent');
+    const barCurrentLabel = document.getElementById('barCurrentLabel');
+    const barAdded = document.getElementById('barAdded');
+    const barAddedLabel = document.getElementById('barAddedLabel');
+    const legendCurrent = document.getElementById('legendCurrent');
+    const legendTarget = document.getElementById('legendTarget');
+    const efficiencyNoteBadge = document.getElementById('efficiencyNoteBadge');
+
+    // 八王子天気＆太陽光発電連携DOM
+    const weatherStatusBadge = document.getElementById('weatherStatusBadge');
+    const refreshWeatherBtn = document.getElementById('refreshWeatherBtn');
+    const weatherForecastGrid = document.getElementById('weatherForecastGrid');
+    const weatherOverrideButtons = document.querySelectorAll('.weather-override-btn');
+    const useSolarSurplusCheckbox = document.getElementById('useSolarSurplusCheckbox');
+    const solarAdviceText = document.getElementById('solarAdviceText');
+
+    // 深夜充電の必要日数DOM
+    const departureSummaryBadge = document.getElementById('departureSummaryBadge');
+    const timerResultBox = document.getElementById('timerResultBox');
+    const timerMainLabel = document.getElementById('timerMainLabel');
+    const nightTariffBadge = document.getElementById('nightTariffBadge');
+    const recommendedStartTime = document.getElementById('recommendedStartTime');
+    const timerSubDetail = document.getElementById('timerSubDetail');
+
+    // 結果カード
+    const primaryResultCard = document.getElementById('primaryResultCard');
+    const primaryCardTitle = document.getElementById('primaryCardTitle');
+    const activeModeTag = document.getElementById('activeModeTag');
+    const primaryCardValue = document.getElementById('primaryCardValue');
+    const primaryCardSubValue = document.getElementById('primaryCardSubValue');
+    const primaryCardDesc = document.getElementById('primaryCardDesc');
+
+    const energyResult = document.getElementById('energyResult');
+    const afterSocCardText = document.getElementById('afterSocCardText');
+    const costResult = document.getElementById('costResult');
+    const costFormulaText = document.getElementById('costFormulaText');
+    const totalRangeResult = document.getElementById('totalRangeResult');
+    const secondaryTimeSummary = document.getElementById('secondaryTimeSummary');
+    const addedRangeResult = document.getElementById('addedRangeResult');
+
+    // スマホ下部固定バー
+    const mobileStickyBar = document.getElementById('mobileStickyBar');
+    const stickyScrollBtn = document.getElementById('stickyScrollBtn');
+    const stickyJumpIconBtn = document.getElementById('stickyJumpIconBtn');
+    const stickyTimeValue = document.getElementById('stickyTimeValue');
+    const stickyCompletionText = document.getElementById('stickyCompletionText');
+    const stickyCostValue = document.getElementById('stickyCostValue');
+    const stickyRangeValue = document.getElementById('stickyRangeValue');
+    const stickySocText = document.getElementById('stickySocText');
+
+    // ユーザー設定の保存＆復元
+    function saveUserSettings() {
+      try {
+        const payload = {
+          activeCar,
+          activeSeason,
+          activeMode,
+          activeBillingMode,
+          isManualEffOverride,
+          baseEfficiency: parseFloat(efficiencyInput.value) || 6.9,
+          power: Number(powerSlider.value) || 50,
+          rate: parseFloat(rateInput.value) || 0,
+          solarCapacity: HOME_SOLAR_SPECS.panelKw,
+          useSolarSurplus: Boolean(useSolarSurplusCheckbox.checked),
+          weatherOverride
+        };
+        localStorage.setItem(SETTINGS_STORAGE_KEY, JSON.stringify(payload));
+      } catch (e) {
+        console.warn('Failed to save settings:', e);
+      }
+    }
+
+    function loadUserSettings() {
+      try {
+        const raw = localStorage.getItem(SETTINGS_STORAGE_KEY);
+        return raw ? JSON.parse(raw) : null;
+      } catch (e) {
+        console.warn('Failed to load settings:', e);
+        return null;
+      }
+    }
+
+    // スマホで画面スクロールや誤タップ時にスライダーが敏感に飛びすぎないよう保護
+    function attachSmoothRangeGuard(sliderEl) {
+      if (!sliderEl) return;
+      let startX = 0;
+      let startY = 0;
+      let initialVal = 0;
+      let isConfirmedDrag = false;
+
+      const revertIfNotDragged = () => {
+        if (!isConfirmedDrag) {
+          sliderEl.value = initialVal;
+          sliderEl.dispatchEvent(new Event('input', { bubbles: true }));
+        }
+      };
+
+      sliderEl.addEventListener('touchstart', (e) => {
+        if (e.touches.length !== 1) return;
+        startX = e.touches[0].clientX;
+        startY = e.touches[0].clientY;
+        initialVal = Number(sliderEl.value);
+        isConfirmedDrag = false;
+      }, { passive: true });
+
+      sliderEl.addEventListener('touchmove', (e) => {
+        if (e.touches.length !== 1 || isConfirmedDrag) return;
+        const dx = Math.abs(e.touches[0].clientX - startX);
+        const dy = Math.abs(e.touches[0].clientY - startY);
+        if (dx > 12 && dx > dy * 1.2) {
+          isConfirmedDrag = true;
+        } else {
+          sliderEl.value = initialVal;
+        }
+      }, { passive: true });
+
+      sliderEl.addEventListener('touchend', revertIfNotDragged, { passive: true });
+      sliderEl.addEventListener('touchcancel', revertIfNotDragged, { passive: true });
+    }
+
+    document.querySelectorAll('input[type="range"]').forEach(attachSmoothRangeGuard);
+
+    // 数値入力欄でEnter押下時にフォーカスを外してスマホのキーボードを閉じる
+    document.querySelectorAll('input[type="number"]').forEach((inp) => {
+      inp.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          inp.blur();
+        }
+      });
+    });
+
+    // 分を「X時間YY分」形式に整形
+    function formatMinutes(totalMins) {
+      const rounded = Math.max(0, Math.round(totalMins));
+      const h = Math.floor(rounded / 60);
+      const m = rounded % 60;
+      if (h === 0) return `${m}分`;
+      return `${h}時間${String(m).padStart(2, '0')}分`;
+    }
+
+    // ハイライトカード用の大きな時間表示HTMLを生成
+    function formatHeroMinutesHtml(totalMins) {
+      const rounded = Math.max(0, Math.round(totalMins));
+      const h = Math.floor(rounded / 60);
+      const m = rounded % 60;
+      if (h === 0) {
+        return `${m}<span class="text-xl sm:text-2xl font-bold text-amber-200/90 ml-0.5">分</span>`;
+      }
+      return `${h}<span class="text-xl sm:text-2xl font-bold text-amber-200/90 mx-0.5">時間</span>${String(m).padStart(2, '0')}<span class="text-xl sm:text-2xl font-bold text-amber-200/90 ml-0.5">分</span>`;
+    }
+
+    // 現在時刻から完了目安時刻を算出
+    function formatCompletionTime(totalMins) {
+      const rounded = Math.max(0, Math.round(totalMins));
+      if (rounded === 0) return '完了目安 → 充電不要';
+      const now = new Date();
+      const end = new Date(now.getTime() + rounded * 60000);
+      const hh = String(end.getHours()).padStart(2, '0');
+      const mm = String(end.getMinutes()).padStart(2, '0');
+      const isNextDay = end.getDate() !== now.getDate() || end.getMonth() !== now.getMonth();
+      return `完了目安 ${isNextDay ? '翌日 ' : ''}${hh}:${mm}頃`;
+    }
+
+    // バッテリー残量(%)に応じた急速充電の速度係数
+    function getSocTaperFactor(socPercent, nominalPower) {
+      if (nominalPower <= 6) return 1.0;
+      if (socPercent < 55) return 1.0;
+      if (socPercent < 75) return 0.88;
+      if (socPercent < 85) return 0.65;
+      return 0.40;
+    }
+
+    // 1%刻みで充電カーブと効率を考慮して所要時間（分）を計算
+    function estimateChargeMinutes(fromSoc, toSoc, capacity, baseEffectivePower, nominalPower) {
+      if (toSoc <= fromSoc || baseEffectivePower <= 0) return 0;
+      const kwhPerPercent = capacity / 100;
+      const eff = getChargingEfficiency(nominalPower);
+      let totalHours = 0;
+      for (let s = fromSoc; s < toSoc; s++) {
+        const taper = getSocTaperFactor(s, nominalPower);
+        const stepPower = baseEffectivePower * taper;
+        const gridKwhStep = kwhPerPercent / eff;
+        totalHours += gridKwhStep / stepPower;
+      }
+      return totalHours * 60;
+    }
+
+    // 充電時間（分）から到達する目標SOC(%)を1%刻みで逆算
+    function estimateTargetSocFromMinutes(fromSoc, minutes, capacity, baseEffectivePower, nominalPower) {
+      if (minutes <= 0 || baseEffectivePower <= 0 || fromSoc >= 100) {
+        return { targetSoc: fromSoc, isCapped: false };
+      }
+      const kwhPerPercent = capacity / 100;
+      const eff = getChargingEfficiency(nominalPower);
+      let remainingHours = minutes / 60;
+      let soc = fromSoc;
+      while (soc < 100 && remainingHours > 0) {
+        const taper = getSocTaperFactor(soc, nominalPower);
+        const stepPower = baseEffectivePower * taper;
+        const stepHours = (kwhPerPercent / eff) / stepPower;
+        if (remainingHours >= stepHours * 0.5) {
+          remainingHours -= stepHours;
+          soc += 1;
+        } else {
+          break;
+        }
+      }
+      const isCapped = soc >= 100 && remainingHours > 0.02;
+      return { targetSoc: Math.min(100, soc), isCapped };
+    }
+
+    // WMO天気コードをアイコン・ラベル・カテゴリに変換（5月快晴実績23.16kWh・曇り8〜12kWh・雨1〜5kWhに整合）
+    function classifyWeatherCode(code) {
+      if (code === 0 || code === 1) {
+        return { icon: '☀️', label: '晴れ', type: 'sunny', genPerKw: 4.55 };
+      }
+      if (code === 2) {
+        return { icon: '🌤️', label: '晴時々曇', type: 'sunny', genPerKw: 3.70 };
+      }
+      if (code === 3 || code === 45 || code === 48) {
+        return { icon: '⛅', label: '曇り', type: 'cloudy', genPerKw: 2.15 };
+      }
+      if ((code >= 71 && code <= 77) || code === 85 || code === 86) {
+        return { icon: '❄️', label: '雪', type: 'rainy', genPerKw: 0.45 };
+      }
+      return { icon: '☔', label: '雨', type: 'rainy', genPerKw: 0.75 };
+    }
+
+    // 八王子市（緯度35.6558, 経度139.3239）の3日間天気予報を自動取得
+    async function fetchHachiojiWeather() {
+      weatherStatusBadge.textContent = '八王子取得中...';
+      weatherStatusBadge.className = 'text-[10px] font-bold px-2 py-0.5 rounded-full bg-sky-100 text-sky-800';
+      try {
+        const url = 'https://api.open-meteo.com/v1/forecast?latitude=35.6558&longitude=139.3239&daily=weather_code,temperature_2m_max,temperature_2m_min,sunshine_duration,precipitation_probability_max&timezone=Asia%2FTokyo&forecast_days=3';
+        const res = await fetch(url);
+        if (!res.ok) throw new Error('Weather API error');
+        const data = await res.json();
+        if (!data || !data.daily || !Array.isArray(data.daily.time)) {
+          throw new Error('Invalid weather payload');
+        }
+
+        const dayLabels = ['今日', '明日', '明後日'];
+        hachiojiForecast = data.daily.time.slice(0, 3).map((dateStr, idx) => {
+          const code = Number(data.daily.weather_code[idx]);
+          const info = classifyWeatherCode(code);
+          const tMax = Math.round(Number(data.daily.temperature_2m_max[idx]));
+          const tMin = Math.round(Number(data.daily.temperature_2m_min[idx]));
+          const sunSec = Number(data.daily.sunshine_duration?.[idx] || 0);
+          const sunHours = Number((sunSec / 3600).toFixed(1));
+          const pop = Number(data.daily.precipitation_probability_max?.[idx] ?? 0);
+
+          const sunAdjustedGenFactor = sunHours > 0
+            ? Math.max(0.45, Math.min(4.85, (info.genPerKw * 0.65) + (sunHours * 0.19)))
+            : info.genPerKw;
+
+          return {
+            dayLabel: dayLabels[idx] || `${idx}日後`,
+            dateStr,
+            code,
+            icon: info.icon,
+            label: info.label,
+            type: info.type,
+            tMax,
+            tMin,
+            sunHours,
+            pop,
+            genPerKw: Number(sunAdjustedGenFactor.toFixed(2))
+          };
+        });
+
+        const now = new Date();
+        const hh = String(now.getHours()).padStart(2, '0');
+        const mm = String(now.getMinutes()).padStart(2, '0');
+        weatherStatusBadge.textContent = `八王子 ${hh}:${mm}更新`;
+        weatherStatusBadge.className = 'text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800';
+      } catch (e) {
+        console.warn('Hachioji weather fetch failed:', e);
+        weatherStatusBadge.textContent = 'オフライン(手動切替可)';
+        weatherStatusBadge.className = 'text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-100 text-amber-800';
+      }
+      calculateAndRender('weather');
+    }
+
+    // 総発電量から昼間の家庭内消費を差し引き、正味のEV向け余剰電力量(kWh)を算出
+    function calcNetEvSurplusKwh(solarKw, genPerKw, seasonKey) {
+      if (solarKw <= 0) return { grossGenKwh: 0, houseLoadKwh: 0, netSurplusKwh: 0 };
+      const seasonFactor = HOME_SOLAR_SPECS.seasonGenFactor[seasonKey] || 1.0;
+      const effectiveArrayKw = solarKw > HOME_SOLAR_SPECS.pcsMaxKw
+        ? HOME_SOLAR_SPECS.pcsMaxKw + (solarKw - HOME_SOLAR_SPECS.pcsMaxKw) * 0.65
+        : solarKw;
+      const grossGenKwh = effectiveArrayKw * genPerKw * seasonFactor;
+      const houseLoadKwh = HOME_SOLAR_SPECS.daytimeHouseLoad[seasonKey] || 5.5;
+      const netSurplusKwh = Math.max(0, grossGenKwh - houseLoadKwh);
+      return {
+        grossGenKwh,
+        houseLoadKwh,
+        netSurplusKwh
+      };
+    }
+
+    // 選択中の天気想定または八王子予報から、昼間の太陽光余剰充電量(kWh)とアドバイスを算出
+    function evaluateSolarAndWeather(chargedKwh, nominalPower) {
+      const solarKw = HOME_SOLAR_SPECS.panelKw;
+      const useSolar = useSolarSurplusCheckbox.checked;
+
+      if (hachiojiForecast && hachiojiForecast.length >= 3) {
+        weatherForecastGrid.innerHTML = hachiojiForecast.map((d, idx) => {
+          const dayCalc = calcNetEvSurplusKwh(solarKw, d.genPerKw, activeSeason);
+          const isHighlight = idx === 1;
+          return `
+            <div class="${isHighlight ? 'bg-sky-50/90 border-sky-300' : 'bg-slate-50 border-slate-200/80'} rounded-xl p-2 border text-center">
+              <div class="text-[10px] font-bold ${isHighlight ? 'text-sky-800' : 'text-slate-500'}">${d.dayLabel} (${d.label})</div>
+              <div class="text-lg my-0.5 leading-none">${d.icon}</div>
+              <div class="text-[10px] font-bold text-slate-800">${d.tMax}° / <span class="text-sky-700">${d.tMin}°</span></div>
+              <div class="text-[9px] font-semibold text-amber-700 mt-0.5">
+                EV余剰${dayCalc.netSurplusKwh.toFixed(1)}kWh
+              </div>
+            </div>
+          `;
+        }).join('');
+      }
+
+      let targetWeatherType = 'sunny';
+      let targetWeatherLabel = '☀️ 晴れ想定';
+      let genPerKw = 4.55;
+      let tomorrowMinTemp = null;
+
+      if (weatherOverride === 'sunny') {
+        targetWeatherType = 'sunny';
+        targetWeatherLabel = '☀️ 晴れ想定';
+        genPerKw = 4.55;
+      } else if (weatherOverride === 'cloudy') {
+        targetWeatherType = 'cloudy';
+        targetWeatherLabel = '⛅ 曇り想定';
+        genPerKw = 2.15;
+      } else if (weatherOverride === 'rainy') {
+        targetWeatherType = 'rainy';
+        targetWeatherLabel = '☔ 雨・雪想定';
+        genPerKw = 0.75;
+      } else if (hachiojiForecast && hachiojiForecast[1]) {
+        const tmw = hachiojiForecast[1];
+        targetWeatherType = tmw.type;
+        targetWeatherLabel = `${tmw.icon} 八王子・明日(${tmw.label})`;
+        genPerKw = tmw.genPerKw;
+        tomorrowMinTemp = tmw.tMin;
+      }
+
+      const surplusCalc = calcNetEvSurplusKwh(solarKw, genPerKw, activeSeason);
+      const rawDaytimeSolarKwh = surplusCalc.netSurplusKwh;
+      const applicableSolarKwh = useSolar ? Math.min(chargedKwh, rawDaytimeSolarKwh) : 0;
+      const solarAddedSoc = currentCapacity > 0 ? Math.round((applicableSolarKwh / currentCapacity) * 100) : 0;
+      const sakuraEquivSoc = Math.round((rawDaytimeSolarKwh / CAR_SPECS.sakura.capacity) * 100);
+      const fitDiffProfitYen = Math.round(applicableSolarKwh * (HOME_SOLAR_SPECS.nightBuyRate - HOME_SOLAR_SPECS.fitSellRate));
+
+      let adviceHtml = '';
+      if (targetWeatherType === 'sunny') {
+        adviceHtml = `<strong>${targetWeatherLabel}</strong>：総発電 <strong>${surplusCalc.grossGenKwh.toFixed(1)}kWh</strong> − 家庭昼間消費 ${surplusCalc.houseLoadKwh.toFixed(1)}kWh ＝ <strong>EV余剰 ${rawDaytimeSolarKwh.toFixed(1)}kWh</strong>（リーフ+${Math.round((rawDaytimeSolarKwh / CAR_SPECS.leaf.capacity) * 100)}% / サクラ+${sakuraEquivSoc}%相当）` +
+          (useSolar && applicableSolarKwh > 0
+            ? `<br>→ 深夜買電から <strong>${applicableSolarKwh.toFixed(1)}kWh（+${solarAddedSoc}%分）</strong> 削減（FIT21円売電より約<strong>+${fitDiffProfitYen}円お得</strong>）`
+            : '');
+      } else if (targetWeatherType === 'cloudy') {
+        adviceHtml = `<strong>${targetWeatherLabel}</strong>：総発電 約${surplusCalc.grossGenKwh.toFixed(1)}kWh − 家庭消費 ${surplusCalc.houseLoadKwh.toFixed(1)}kWh ＝ <strong>EV余剰 ${rawDaytimeSolarKwh.toFixed(1)}kWh</strong>。` +
+          (useSolar && applicableSolarKwh > 0 ? `<br>→ 深夜買電から <strong>${applicableSolarKwh.toFixed(1)}kWh（+${solarAddedSoc}%分）</strong> を差し引いています。` : ' ほぼ家庭内消費で相殺されます。');
+      } else {
+        adviceHtml = `<strong>${targetWeatherLabel}</strong>：総発電 約${surplusCalc.grossGenKwh.toFixed(1)}kWh のため家庭昼間消費（${surplusCalc.houseLoadKwh.toFixed(1)}kWh）で使い切り、<strong>EV向け余剰は 0kWh</strong> 見込みです。深夜枠での充電がおすすめです。`;
+      }
+
+      if (activeCar === 'sakura' && rawDaytimeSolarKwh >= 3.0) {
+        adviceHtml += `<br><span class="text-sky-800 font-semibold">🔄 V2V運用ヒント：昼間にリーフへ蓄電し、リーフからサクラへ融通すればサクラ約+${sakuraEquivSoc}%分を買電0円で賄えます。</span>`;
+      }
+
+      if (tomorrowMinTemp !== null && tomorrowMinTemp <= 3) {
+        adviceHtml += `<br><span class="text-indigo-700 font-bold">🥶 八王子の明朝最低気温は ${tomorrowMinTemp}℃ 予報です（冷え込み・暖房増加に注意）。</span>`;
+      }
+      if (nominalPower >= 30 && useSolar && applicableSolarKwh > 0) {
+        adviceHtml += `<br><span class="text-slate-500">※現在は急速充電設定のため、自宅V2H(6kW)選択時に太陽光計画が最も活きます。</span>`;
+      }
+
+      solarAdviceText.innerHTML = adviceHtml;
+
+      return {
+        solarKw,
+        useSolar,
+        grossGenKwh: surplusCalc.grossGenKwh,
+        houseLoadKwh: surplusCalc.houseLoadKwh,
+        rawDaytimeSolarKwh,
+        applicableSolarKwh,
+        solarAddedSoc,
+        targetWeatherType
+      };
+    }
+
+    // 深夜電力帯（1:00〜5:50＝1晩最大4時間50分）で何晩必要か・各晩のタイマー設定を計算
+    function updateNightChargePlan(nightChargeMinutes, solarInfo) {
+      const roundedMins = Math.max(0, Math.round(nightChargeMinutes));
+      const NIGHT_START_MINS = 1 * 60;      // 01:00 (60分)
+      const NIGHT_END_MINS = 5 * 60 + 50;   // 05:50 (350分)
+      const NIGHT_MAX_DURATION = NIGHT_END_MINS - NIGHT_START_MINS; // 290分（4時間50分）
+
+      const formatMinsToClock = (totalMins) => {
+        const mod = ((totalMins % 1440) + 1440) % 1440;
+        const hh = String(Math.floor(mod / 60)).padStart(2, '0');
+        const mm = String(mod % 60).padStart(2, '0');
+        return `${hh}:${mm}`;
+      };
+
+      const solarNoteHtml = (solarInfo && solarInfo.useSolar && solarInfo.applicableSolarKwh > 0.1)
+        ? `<div class="mt-1 pt-1 border-t border-amber-300/60 text-amber-900 font-semibold">☀️ 昼間の太陽光余剰 <strong>${solarInfo.applicableSolarKwh.toFixed(1)}kWh（約+${solarInfo.solarAddedSoc}%分）</strong> を差し引き後の深夜時間です</div>`
+        : '';
+
+      if (roundedMins === 0) {
+        const coveredBySolar = solarInfo && solarInfo.useSolar && solarInfo.applicableSolarKwh > 0;
+        departureSummaryBadge.textContent = coveredBySolar ? '☀️ 太陽光のみで完了' : '充電不要';
+        departureSummaryBadge.className = 'shrink-0 text-[11px] font-bold px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-800';
+        timerResultBox.className = 'bg-emerald-50/80 rounded-xl p-3 border border-emerald-200 space-y-1.5';
+        timerMainLabel.textContent = coveredBySolar ? '昼間の太陽光余剰だけで目標に到達します' : '深夜充電は不要です';
+        timerMainLabel.className = 'text-[11px] font-bold text-emerald-900';
+        recommendedStartTime.textContent = coveredBySolar ? '深夜買電 0分（昼間太陽光で完了）' : '充電不要（0分）';
+        recommendedStartTime.className = 'text-lg sm:text-xl font-extrabold text-emerald-800 tracking-tight';
+        nightTariffBadge.textContent = '計 0晩';
+        nightTariffBadge.className = 'text-[10px] font-bold px-2 py-0.5 rounded bg-emerald-200 text-emerald-900';
+        timerSubDetail.innerHTML = (coveredBySolar
+          ? '天気が崩れた場合は深夜帯（01:00〜05:50）のタイマー充電に切り替えてください。'
+          : '現在の残量が目標以上に達しています。') + solarNoteHtml;
+        return;
+      }
+
+      if (roundedMins <= NIGHT_MAX_DURATION) {
+        const endFromStartStr = formatMinsToClock(NIGHT_START_MINS + roundedMins);
+        const spareMins = NIGHT_MAX_DURATION - roundedMins;
+
+        departureSummaryBadge.textContent = '✅ 1晩で完了';
+        departureSummaryBadge.className = 'shrink-0 text-[11px] font-bold px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-800';
+
+        timerResultBox.className = 'bg-sky-50/80 rounded-xl p-3 border border-sky-200 space-y-1.5';
+        timerMainLabel.textContent = '01:00 開始で今夜の深夜帯だけで完了します';
+        timerMainLabel.className = 'text-[11px] font-bold text-sky-900';
+
+        recommendedStartTime.textContent = `01:00 開始 〜 ${endFromStartStr} 終了`;
+        recommendedStartTime.className = 'text-lg sm:text-xl font-extrabold text-sky-800 tracking-tight';
+
+        nightTariffBadge.textContent = '計 1晩';
+        nightTariffBadge.className = 'text-[10px] font-bold px-2 py-0.5 rounded bg-emerald-100 text-emerald-800';
+
+        timerSubDetail.innerHTML = `今夜の1晩で完了します（05:50まで残り余裕 <strong>${formatMinutes(spareMins)}</strong>）` + solarNoteHtml;
+        return;
+      }
+
+      const neededNights = Math.ceil(roundedMins / NIGHT_MAX_DURATION);
+      const overMins = roundedMins - NIGHT_MAX_DURATION;
+      const prevStartLabel = neededNights === 2 ? '前日から必要（計2晩）' : `${neededNights - 1}日前から必要（計${neededNights}晩）`;
+
+      const remainderMins = roundedMins % NIGHT_MAX_DURATION === 0 ? NIGHT_MAX_DURATION : roundedMins % NIGHT_MAX_DURATION;
+      const finalDayEndStr = formatMinsToClock(NIGHT_START_MINS + remainderMins);
+
+      departureSummaryBadge.textContent = `📅 ${prevStartLabel}`;
+      departureSummaryBadge.className = 'shrink-0 text-[11px] font-bold px-2.5 py-1 rounded-full bg-amber-100 text-amber-900 border border-amber-300';
+
+      timerResultBox.className = 'bg-amber-50/90 rounded-xl p-3 border border-amber-300 space-y-1.5';
+      timerMainLabel.textContent = `⚠️ 1晩の深夜枠（4時間50分）を ${formatMinutes(overMins)} 超過`;
+      timerMainLabel.className = 'text-[11px] font-bold text-amber-900';
+
+      recommendedStartTime.textContent = prevStartLabel;
+      recommendedStartTime.className = 'text-lg sm:text-xl font-extrabold text-amber-800 tracking-tight';
+
+      nightTariffBadge.textContent = `計 ${neededNights}晩`;
+      nightTariffBadge.className = 'text-[10px] font-bold px-2 py-0.5 rounded bg-amber-200/80 text-amber-950';
+
+      if (neededNights === 2) {
+        timerSubDetail.innerHTML = `<strong>【01:00開始タイマー設定】</strong><br>① <strong>前日深夜</strong>：01:00 開始 〜 05:50 終了（4時間50分）<br>② <strong>当日深夜</strong>：01:00 開始 〜 <strong>${finalDayEndStr} 終了</strong>（残り${formatMinutes(remainderMins)}）` + solarNoteHtml;
+      } else {
+        timerSubDetail.innerHTML = `<strong>【01:00開始タイマー設定】</strong><br>① <strong>${neededNights - 1}日前〜前日</strong>：毎日 01:00 開始 〜 05:50 終了<br>② <strong>当日深夜</strong>：01:00 開始 〜 <strong>${finalDayEndStr} 終了</strong>（残り${formatMinutes(remainderMins)}）` + solarNoteHtml;
+      }
+    }
+
+    // 課金方式（kWh課金 / 分課金）のUI切替
+    function setBillingMode(mode, customRate = null) {
+      activeBillingMode = mode === 'min' ? 'min' : 'kwh';
+      billingModeButtons.forEach((btn) => {
+        const isSelected = btn.dataset.billing === activeBillingMode;
+        btn.className = isSelected
+          ? 'billing-mode-btn px-2 py-0.5 rounded-md bg-sky-600 text-white shadow-sm transition'
+          : 'billing-mode-btn px-2 py-0.5 rounded-md text-slate-600 hover:text-slate-900 transition';
+      });
+
+      if (activeBillingMode === 'min') {
+        rateUnitLabel.textContent = '円/分';
+        ratePresetButtons[0].dataset.rate = '33';
+        ratePresetButtons[0].textContent = '会員 33円/分';
+        ratePresetButtons[1].dataset.rate = '55';
+        ratePresetButtons[1].textContent = '標準 55円/分';
+        ratePresetButtons[2].dataset.rate = '77';
+        ratePresetButtons[2].textContent = '高出力 77円/分';
+        const nextRate = customRate !== null ? customRate : 55;
+        rateInput.value = nextRate;
+        rateSlider.value = Math.min(100, nextRate);
+      } else {
+        rateUnitLabel.textContent = '円/kWh';
+        ratePresetButtons[0].dataset.rate = '27.91';
+        ratePresetButtons[0].textContent = '深夜 27.91円';
+        ratePresetButtons[1].dataset.rate = '35.81';
+        ratePresetButtons[1].textContent = '昼間 35.81円';
+        ratePresetButtons[2].dataset.rate = '44';
+        ratePresetButtons[2].textContent = 'FLASH等 44円';
+        const nextRate = customRate !== null ? customRate : 27.91;
+        rateInput.value = Number.isInteger(nextRate) ? nextRate : nextRate.toFixed(2);
+        rateSlider.value = Math.min(100, nextRate);
+      }
+      calculateAndRender('billing');
+    }
+
+    // 計算モードの切り替え
+    function setActiveMode(mode) {
+      activeMode = mode;
+      modeButtons.forEach((btn) => {
+        const m = btn.dataset.mode;
+        const isSelected = m === mode;
+        btn.className = 'calc-mode-btn py-2 px-1.5 rounded-lg text-xs sm:text-sm font-bold transition flex items-center justify-center gap-1';
+        if (isSelected) {
+          if (m === 'soc') {
+            btn.classList.add('bg-sky-600', 'text-white', 'shadow-sm', 'border', 'border-sky-600');
+          } else if (m === 'distance') {
+            btn.classList.add('bg-emerald-600', 'text-white', 'shadow-sm', 'border', 'border-emerald-600');
+          } else {
+            btn.classList.add('bg-amber-500', 'text-white', 'shadow-sm', 'border', 'border-amber-500');
+          }
+        } else {
+          if (m === 'soc') {
+            btn.classList.add('text-sky-800', 'hover:bg-sky-50/80');
+          } else if (m === 'distance') {
+            btn.classList.add('text-emerald-800', 'hover:bg-emerald-50/80');
+          } else {
+            btn.classList.add('text-amber-800', 'hover:bg-amber-50/80');
+          }
+        }
+      });
+
+      panelTargetSoc.classList.toggle('hidden', mode !== 'soc');
+      panelTargetDistance.classList.toggle('hidden', mode !== 'distance');
+      panelTargetTime.classList.toggle('hidden', mode !== 'time');
+
+      primaryResultCard.className = 'col-span-2 text-white rounded-2xl p-4 shadow-sm flex flex-col justify-between transition-colors duration-200 bg-gradient-to-br';
+      if (mode === 'soc') {
+        primaryResultCard.classList.add('hidden');
+      } else if (mode === 'distance') {
+        primaryResultCard.classList.add('from-emerald-600', 'to-teal-700');
+      } else {
+        primaryResultCard.classList.add('from-amber-500', 'to-orange-600');
+      }
+
+      calculateAndRender();
+    }
+
+    // メインの計算＆画面描画関数
+    function calculateAndRender(source = null) {
+      const capacity = currentCapacity;
+      let currentSoc = Number(currentSocSlider.value);
+      const carSpec = CAR_SPECS[activeCar] || CAR_SPECS.leaf;
+
+      let baseEfficiency;
+      if (source === 'efficiencySlider') {
+        baseEfficiency = Number(efficiencySlider.value);
+      } else {
+        baseEfficiency = parseFloat(efficiencyInput.value);
+        if (isNaN(baseEfficiency) || baseEfficiency <= 0) {
+          baseEfficiency = Number(efficiencySlider.value) || carSpec.defaultEff;
+        }
+      }
+
+      const seasonInfo = SEASON_FACTORS[activeSeason] || SEASON_FACTORS.mild;
+      const savedKey = `${activeCar}_${activeSeason}`;
+      const hasSavedEff = !isManualEffOverride && typeof calibrationData.effByCarSeason[savedKey] === 'number';
+
+      // 車種ごとの季節別実測電費を優先適用（手動変更時はその比率で季節補正）
+      let defaultSeasonEff = carSpec.defaultEff;
+      if (activeSeason === 'summer') defaultSeasonEff = carSpec.summerEff;
+      if (activeSeason === 'winter') defaultSeasonEff = carSpec.winterEff;
+
+      const efficiency = hasSavedEff
+        ? calibrationData.effByCarSeason[savedKey]
+        : (!isManualEffOverride ? defaultSeasonEff : baseEfficiency * seasonInfo.effFactor);
+
+      const nominalPower = Number(powerSlider.value);
+      const carMaxKw = carSpec.maxChargeKw || 152;
+      const cappedPower = Math.min(nominalPower, carMaxKw);
+      const userPowerFactor = (calibrationData.powerFactorByCar && calibrationData.powerFactorByCar[activeCar]) || 1.0;
+
+      const effectivePower = nominalPower >= 30
+        ? cappedPower * seasonInfo.fastPowerFactor * userPowerFactor
+        : cappedPower * userPowerFactor;
+
+      let rate;
+      if (source === 'rateSlider') {
+        rate = Number(rateSlider.value);
+      } else {
+        rate = parseFloat(rateInput.value);
+        if (isNaN(rate) || rate < 0) {
+          rate = Number(rateSlider.value) || 0;
+        }
+      }
+
+      const currentKwh = capacity * (currentSoc / 100);
+      const currentRangeKm = currentKwh * efficiency;
+      const maxTotalRangeKm = capacity * efficiency;
+
+      let targetSoc = Number(targetSocSlider.value);
+      let isCapped = false;
+
+      if (activeMode === 'soc') {
+        if (targetSoc < currentSoc) {
+          targetSoc = currentSoc;
+          targetSocSlider.value = targetSoc;
+        }
+      } else if (activeMode === 'distance') {
+        let desiredTotalKm = Number(targetDistanceInput.value);
+        if (isNaN(desiredTotalKm) || desiredTotalKm < 0) desiredTotalKm = 0;
+
+        if (desiredTotalKm <= currentRangeKm) {
+          targetSoc = currentSoc;
+        } else if (desiredTotalKm >= maxTotalRangeKm) {
+          targetSoc = 100;
+          isCapped = true;
+        } else {
+          const neededTotalKwh = desiredTotalKm / efficiency;
+          targetSoc = Math.min(100, Math.round((neededTotalKwh / capacity) * 100));
+        }
+        targetSocSlider.value = targetSoc;
+      } else if (activeMode === 'time') {
+        let mins = Number(targetTimeInput.value);
+        if (isNaN(mins) || mins < 0) mins = 0;
+        const sim = estimateTargetSocFromMinutes(currentSoc, mins, capacity, effectivePower, nominalPower);
+        targetSoc = sim.targetSoc;
+        isCapped = sim.isCapped;
+        targetSocSlider.value = targetSoc;
+      }
+
+      const addedSoc = Math.max(0, targetSoc - currentSoc);
+      const chargedKwh = capacity * (addedSoc / 100);
+      const chargingEff = getChargingEfficiency(nominalPower);
+      const gridKwh = chargedKwh / chargingEff;
+
+      let chargeMinutes;
+      if (activeMode === 'time' && !isCapped) {
+        chargeMinutes = Math.max(0, Number(targetTimeInput.value) || 0);
+      } else {
+        chargeMinutes = estimateChargeMinutes(currentSoc, targetSoc, capacity, effectivePower, nominalPower);
+      }
+
+      // 八王子の天気＆太陽光余剰の評価
+      const solarInfo = evaluateSolarAndWeather(chargedKwh, nominalPower);
+      const nightPurchasedBatteryKwh = Math.max(0, chargedKwh - solarInfo.applicableSolarKwh);
+      const nightPurchasedGridKwh = nightPurchasedBatteryKwh / chargingEff;
+      const solarSavedMins = effectivePower > 0
+        ? ((solarInfo.applicableSolarKwh / chargingEff) / effectivePower) * 60
+        : 0;
+      const netNightChargeMinutes = Math.max(0, chargeMinutes - solarSavedMins);
+
+      const billedMins = Math.ceil(netNightChargeMinutes);
+      const costYen = activeBillingMode === 'min'
+        ? Math.round(billedMins * rate)
+        : Math.round(nightPurchasedGridKwh * rate);
+      const totalRangeKm = Math.round(capacity * (targetSoc / 100) * efficiency);
+      const addedRangeKm = Math.round(chargedKwh * efficiency);
+
+      currentSocValue.textContent = currentSoc;
+      targetSocValue.textContent = targetSoc;
+      if (source !== 'efficiencyInput') {
+        efficiencyInput.value = baseEfficiency.toFixed(1);
+      }
+      powerValue.textContent = nominalPower;
+      if (source !== 'rateInput') {
+        rateInput.value = Number.isInteger(rate) ? rate : rate.toFixed(2);
+      }
+
+      const hasAnyCalib = Object.keys(calibrationData.effByCarSeason).length > 0 ||
+        Math.abs((calibrationData.powerFactorByCar.leaf || 1) - 1) > 0.01 ||
+        Math.abs((calibrationData.powerFactorByCar.sakura || 1) - 1) > 0.01;
+      savedCalibBadge.classList.toggle('hidden', !hasAnyCalib);
+      powerCalibFactorLabel.textContent = `速度補正: ${Math.round(userPowerFactor * 100)}%`;
+
+      socRuleHint.textContent = (carSpec.socGuides && carSpec.socGuides[activeSeason]) || '推奨SoC 20〜70%';
+      seasonBadge.textContent = hasSavedEff ? '実測値適用中' : seasonInfo.label;
+      seasonBadge.className = hasSavedEff
+        ? 'text-[10px] font-bold px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800'
+        : seasonInfo.badgeClass;
+
+      if (activeSeason === 'mild' && !hasSavedEff) {
+        effectiveEfficiencyHint.classList.add('hidden');
+        rangeSeasonTag.classList.add('hidden');
+      } else {
+        effectiveEfficiencyHint.classList.remove('hidden');
+        effectiveEfficiencyHint.textContent = hasSavedEff
+          ? `学習実測: ${efficiency.toFixed(1)} km/kWh`
+          : `実測電費: ${efficiency.toFixed(1)} km/kWh`;
+        effectiveEfficiencyHint.className = hasSavedEff
+          ? 'text-[11px] font-bold px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-700 border border-emerald-200'
+          : (activeSeason === 'summer'
+            ? 'text-[11px] font-bold px-2 py-0.5 rounded-md bg-orange-50 text-orange-700 border border-orange-200'
+            : 'text-[11px] font-bold px-2 py-0.5 rounded-md bg-indigo-50 text-indigo-700 border border-indigo-200');
+
+        rangeSeasonTag.classList.remove('hidden');
+        rangeSeasonTag.textContent = hasSavedEff ? '学習実測反映' : seasonInfo.tagText;
+        rangeSeasonTag.className = hasSavedEff
+          ? 'text-[10px] font-bold px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700'
+          : (activeSeason === 'summer'
+            ? 'text-[10px] font-bold px-1.5 py-0.5 rounded bg-orange-50 text-orange-700'
+            : 'text-[10px] font-bold px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-700');
+      }
+
+      if (nominalPower > carMaxKw) {
+        carPowerCapNote.classList.remove('hidden');
+        carPowerCapNote.textContent = `車側上限 ${carMaxKw}kW`;
+      } else {
+        carPowerCapNote.classList.add('hidden');
+      }
+
+      if (activeSeason === 'winter' && nominalPower >= 30) {
+        winterPowerNote.classList.remove('hidden');
+        winterPowerNote.textContent = `冬期低温制御 (実効約${Math.round(effectivePower)}kW)`;
+      } else {
+        winterPowerNote.classList.add('hidden');
+      }
+
+      const dynamicMaxKm = Math.max(150, Math.ceil(maxTotalRangeKm / 10) * 10);
+      currentRangeHint.textContent = `現在 ${Math.round(currentRangeKm)}km`;
+      maxTotalDistanceHint.textContent = `最大 ${Math.round(maxTotalRangeKm)}km`;
+      targetDistanceSlider.max = dynamicMaxKm;
+
+      if (activeMode !== 'distance') {
+        targetDistanceInput.value = totalRangeKm;
+        targetDistanceSlider.value = Math.min(dynamicMaxKm, totalRangeKm);
+      }
+      if (activeMode !== 'time') {
+        const roundedMins = Math.round(chargeMinutes);
+        targetTimeInput.value = roundedMins;
+        targetTimeSlider.value = Math.min(Number(targetTimeSlider.max), Math.max(5, roundedMins));
+      }
+
+      const activeMins = Number(targetTimeInput.value) || 0;
+      targetTimeFormattedLabel.textContent = formatMinutes(activeMins);
+      const fullChargeMins = estimateChargeMinutes(currentSoc, 100, capacity, effectivePower, nominalPower);
+      fullChargeTimeHint.textContent = `満充電 約${formatMinutes(fullChargeMins)}`;
+
+      if (nominalPower <= 6) {
+        chargerTypeBadge.textContent = nominalPower === 6 ? 'V2H / 6kW普通' : '普通充電';
+        chargerTypeBadge.className = 'px-2 py-0.5 rounded-md text-[11px] font-semibold bg-emerald-100 text-emerald-800';
+      } else if (nominalPower <= 50) {
+        chargerTypeBadge.textContent = '急速充電';
+        chargerTypeBadge.className = 'px-2 py-0.5 rounded-md text-[11px] font-semibold bg-amber-100 text-amber-800';
+      } else {
+        chargerTypeBadge.textContent = '超急速充電';
+        chargerTypeBadge.className = 'px-2 py-0.5 rounded-md text-[11px] font-semibold bg-rose-100 text-rose-800';
+      }
+
+      // 最上部「所要充電時間」専用カードの更新
+      lastChargeMinutes = netNightChargeMinutes;
+      const completionStr = formatCompletionTime(netNightChargeMinutes);
+      heroTimeValue.innerHTML = formatHeroMinutesHtml(netNightChargeMinutes);
+      heroTimeSubText.textContent = (solarInfo.useSolar && solarInfo.applicableSolarKwh > 0.1)
+        ? `${currentSoc}% → ${targetSoc}% (太陽光-${solarInfo.applicableSolarKwh.toFixed(1)}kWh)`
+        : `${currentSoc}% → ${targetSoc}% (+${addedSoc}%)`;
+      completionTimeBadge.textContent = completionStr;
+      fastLimitAlert.classList.toggle('hidden', !(nominalPower >= 30 && Math.round(netNightChargeMinutes) > 30));
+      capLimitNotice.classList.toggle('hidden', !isCapped);
+
+      // 深夜電力帯（1:00〜5:50）の必要日数＆タイマー計画の更新
+      updateNightChargePlan(netNightChargeMinutes, solarInfo);
+
+      // スマホ下部固定バーの更新
+      stickyTimeValue.textContent = formatMinutes(netNightChargeMinutes);
+      stickyCompletionText.textContent = completionStr;
+      stickyCostValue.textContent = costYen.toLocaleString();
+      stickyRangeValue.textContent = totalRangeKm.toLocaleString();
+      stickySocText.textContent = `${currentSoc}% → ${targetSoc}% (+${addedSoc}%)`;
+
+      barCurrent.style.width = `${currentSoc}%`;
+      barCurrentLabel.textContent = currentSoc >= 12 ? `${currentSoc}%` : '';
+      barAdded.style.width = `${addedSoc}%`;
+      barAddedLabel.textContent = addedSoc >= 14 ? `+${addedSoc}%` : '';
+
+      legendCurrent.textContent = currentSoc;
+      legendTarget.textContent = targetSoc;
+      if (efficiencyNoteBadge) {
+        efficiencyNoteBadge.textContent = nominalPower <= 6
+          ? '効率94%換算(200V/V2H実測)'
+          : '効率90%換算(急速)';
+      }
+
+      if (activeMode === 'distance') {
+        primaryCardTitle.textContent = '必要な目標充電量';
+        activeModeTag.textContent = '目標距離から逆算';
+        primaryCardValue.textContent = `${targetSoc}%`;
+        primaryCardSubValue.textContent = `(+${addedSoc}% 充電)`;
+        primaryCardDesc.textContent = `※現在 ${currentSoc}% から ${targetSoc}% まで充電すると合計約 ${totalRangeKm}km 走行可能`;
+      } else if (activeMode === 'time') {
+        primaryCardTitle.textContent = '到達する充電量';
+        activeModeTag.textContent = '充電時間から算出';
+        primaryCardValue.textContent = `${targetSoc}%`;
+        primaryCardSubValue.textContent = `(+${addedSoc}% / +${addedRangeKm}km)`;
+        primaryCardDesc.textContent = `※${formatMinutes(chargeMinutes)} の充電で合計約 ${totalRangeKm}km 走行可能に`;
+      }
+
+      energyResult.textContent = chargedKwh.toFixed(1);
+      afterSocCardText.textContent = (solarInfo.useSolar && solarInfo.applicableSolarKwh > 0.1)
+        ? `${targetSoc}% (買電 ${nightPurchasedBatteryKwh.toFixed(1)}kWh)`
+        : `${targetSoc}%`;
+
+      costResult.textContent = costYen.toLocaleString();
+      const rateStr = Number.isInteger(rate) ? rate : rate.toFixed(2);
+      if (activeBillingMode === 'min') {
+        costFormulaText.innerHTML = `<span>${billedMins}分</span> × <span>${rateStr}円/分</span>`;
+      } else if (solarInfo.useSolar && solarInfo.applicableSolarKwh > 0.1) {
+        costFormulaText.innerHTML = `買電 <span>${nightPurchasedGridKwh.toFixed(1)}kWh</span> × <span>${rateStr}円</span> (太陽光0円)`;
+      } else {
+        costFormulaText.innerHTML = `供給 <span>${gridKwh.toFixed(1)}kWh</span> × <span>${rateStr}円</span>`;
+      }
+
+      totalRangeResult.textContent = totalRangeKm.toLocaleString();
+      secondaryTimeSummary.textContent = `実効電費 ${efficiency.toFixed(1)} km/kWh 換算`;
+      addedRangeResult.textContent = `+${addedRangeKm.toLocaleString()}`;
+
+      updatePresetHighlights(currentSoc, targetSoc, Number(targetDistanceInput.value), Number(targetTimeInput.value), nominalPower, rate);
+      saveUserSettings();
+    }
+
+    // プリセットボタンのハイライト同期
+    function updatePresetHighlights(currentSoc, targetSoc, targetKm, targetMins, power, rate) {
+      weatherOverrideButtons.forEach((btn) => {
+        const active = btn.dataset.weatherOverride === weatherOverride;
+        btn.className = active
+          ? 'weather-override-btn py-1 rounded-lg text-[10px] font-bold border border-sky-600 bg-sky-600 text-white transition'
+          : 'weather-override-btn py-1 rounded-lg text-[10px] font-bold border border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100 transition';
+      });
+
+      currentSocPresetButtons.forEach((btn) => {
+        const active = Number(btn.dataset.soc) === currentSoc;
+        btn.className = active
+          ? 'current-soc-preset-btn py-1 rounded-lg text-xs font-bold border border-slate-700 bg-slate-700 text-white transition'
+          : 'current-soc-preset-btn py-1 rounded-lg text-xs font-bold border border-slate-200 bg-white text-slate-700 hover:bg-slate-100 transition';
+      });
+
+      targetSocPresetButtons.forEach((btn) => {
+        const active = Number(btn.dataset.soc) === targetSoc;
+        btn.className = active
+          ? 'target-soc-preset-btn py-1 rounded-lg text-xs font-bold border border-sky-600 bg-sky-600 text-white transition'
+          : 'target-soc-preset-btn py-1 rounded-lg text-xs font-bold border border-sky-200 bg-white text-sky-900 hover:bg-sky-100 transition';
+      });
+
+      distancePresetButtons.forEach((btn) => {
+        const active = Number(btn.dataset.km) === Math.round(targetKm);
+        btn.className = active
+          ? 'distance-preset-btn py-1 px-1 rounded-lg text-xs font-bold border border-emerald-600 bg-emerald-600 text-white transition'
+          : 'distance-preset-btn py-1 px-1 rounded-lg text-xs font-bold border border-emerald-200 bg-white text-emerald-900 hover:bg-emerald-100 transition';
+      });
+
+      timePresetButtons.forEach((btn) => {
+        const active = Number(btn.dataset.mins) === Math.round(targetMins);
+        btn.className = active
+          ? 'time-preset-btn py-1 px-1 rounded-lg text-xs font-bold border border-amber-600 bg-amber-600 text-white transition'
+          : 'time-preset-btn py-1 px-1 rounded-lg text-xs font-bold border border-amber-200 bg-white text-amber-900 hover:bg-amber-100 transition';
+      });
+
+      powerPresetButtons.forEach((btn) => {
+        const active = Number(btn.dataset.kw) === power;
+        btn.className = active
+          ? 'power-preset-btn py-2 px-1.5 rounded-lg text-xs font-bold border border-sky-600 bg-sky-600 text-white shadow-sm transition'
+          : 'power-preset-btn py-2 px-1.5 rounded-lg text-xs font-bold border border-slate-200 bg-slate-50 text-slate-700 hover:bg-sky-50 transition';
+      });
+
+      ratePresetButtons.forEach((btn) => {
+        const active = Math.abs(Number(btn.dataset.rate) - rate) < 0.005;
+        btn.className = active
+          ? 'rate-preset-btn py-2 px-1.5 rounded-lg text-[11px] sm:text-xs font-bold border border-sky-600 bg-sky-600 text-white shadow-sm transition'
+          : 'rate-preset-btn py-2 px-1.5 rounded-lg text-[11px] sm:text-xs font-bold border border-slate-200 bg-slate-50 text-slate-700 hover:bg-sky-50 transition';
+      });
+
+      scenePresetButtons.forEach((btn) => {
+        const active = Number(btn.dataset.kw) === power &&
+          btn.dataset.billing === activeBillingMode &&
+          Math.abs(Number(btn.dataset.rate) - rate) < 0.005;
+        btn.className = active
+          ? 'scene-preset-btn py-1.5 px-1.5 sm:px-2 rounded-xl text-left border-2 border-sky-600 bg-sky-50 shadow-sm transition'
+          : 'scene-preset-btn py-1.5 px-1.5 sm:px-2 rounded-xl text-left border border-slate-200 bg-slate-50 hover:bg-sky-50 hover:border-sky-300 transition';
+      });
+    }
+
+    // 計算モードタブのクリック
+    modeButtons.forEach((btn) => {
+      btn.addEventListener('click', () => {
+        setActiveMode(btn.dataset.mode);
+      });
+    });
+
+    // 季節選択ボタンのクリック
+    function setActiveSeason(season) {
+      activeSeason = season;
+      isManualEffOverride = false;
+      seasonButtons.forEach((btn) => {
+        const s = btn.dataset.season;
+        const isSelected = s === season;
+        btn.className = 'season-preset-btn py-2 px-1 rounded-xl text-xs font-bold border-2 transition flex flex-col items-center justify-center';
+        if (isSelected) {
+          if (s === 'mild') {
+            btn.classList.add('border-sky-600', 'bg-sky-600', 'text-white', 'shadow-sm');
+          } else if (s === 'summer') {
+            btn.classList.add('border-orange-500', 'bg-orange-500', 'text-white', 'shadow-sm');
+          } else {
+            btn.classList.add('border-indigo-600', 'bg-indigo-600', 'text-white', 'shadow-sm');
+          }
+        } else {
+          btn.classList.add('border-slate-200', 'bg-slate-50', 'text-slate-700', 'hover:bg-slate-100');
+        }
+      });
+      calculateAndRender('season');
+    }
+
+    seasonButtons.forEach((btn) => {
+      btn.addEventListener('click', () => {
+        setActiveSeason(btn.dataset.season);
+      });
+    });
+
+    // 現在の残量 スライダー・±ボタン・クイック選択
+    currentSocSlider.addEventListener('input', () => calculateAndRender('currentSoc'));
+    currentSocMinusBtn.addEventListener('click', () => {
+      currentSocSlider.value = Math.max(0, Number(currentSocSlider.value) - 1);
+      calculateAndRender('currentSoc');
+    });
+    currentSocPlusBtn.addEventListener('click', () => {
+      currentSocSlider.value = Math.min(99, Number(currentSocSlider.value) + 1);
+      calculateAndRender('currentSoc');
+    });
+    currentSocPresetButtons.forEach((btn) => {
+      btn.addEventListener('click', () => {
+        currentSocSlider.value = btn.dataset.soc;
+        calculateAndRender('currentSoc');
+      });
+    });
+
+    // 目標充電量 スライダー・±ボタン・クイック選択
+    targetSocSlider.addEventListener('input', () => calculateAndRender('targetSoc'));
+    targetSocMinusBtn.addEventListener('click', () => {
+      const minSoc = Number(currentSocSlider.value);
+      targetSocSlider.value = Math.max(minSoc, Number(targetSocSlider.value) - 1);
+      calculateAndRender('targetSoc');
+    });
+    targetSocPlusBtn.addEventListener('click', () => {
+      targetSocSlider.value = Math.min(100, Number(targetSocSlider.value) + 1);
+      calculateAndRender('targetSoc');
+    });
+    targetSocPresetButtons.forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const val = Number(btn.dataset.soc);
+        if (Number(currentSocSlider.value) > val) {
+          currentSocSlider.value = val;
+        }
+        targetSocSlider.value = val;
+        calculateAndRender('targetSoc');
+      });
+    });
+
+    // 目標距離 スライダー・直接入力・クイック選択
+    targetDistanceSlider.addEventListener('input', () => {
+      targetDistanceInput.value = targetDistanceSlider.value;
+      calculateAndRender('distance');
+    });
+    targetDistanceInput.addEventListener('input', () => {
+      const val = Number(targetDistanceInput.value);
+      if (!isNaN(val) && val >= 0) {
+        targetDistanceSlider.value = Math.min(Number(targetDistanceSlider.max), val);
+      }
+      calculateAndRender('distance');
+    });
+    distancePresetButtons.forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const km = Number(btn.dataset.km);
+        targetDistanceInput.value = km;
+        targetDistanceSlider.value = Math.min(Number(targetDistanceSlider.max), km);
+        calculateAndRender('distance');
+      });
+    });
+
+    // 充電時間 スライダー・直接入力・クイック選択
+    targetTimeSlider.addEventListener('input', () => {
+      targetTimeInput.value = targetTimeSlider.value;
+      calculateAndRender('time');
+    });
+    targetTimeInput.addEventListener('input', () => {
+      const val = Number(targetTimeInput.value);
+      if (!isNaN(val) && val >= 0) {
+        targetTimeSlider.value = Math.min(Number(targetTimeSlider.max), Math.max(5, val));
+      }
+      calculateAndRender('time');
+    });
+    timePresetButtons.forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const mins = Number(btn.dataset.mins);
+        targetTimeInput.value = mins;
+        targetTimeSlider.value = Math.min(Number(targetTimeSlider.max), mins);
+        calculateAndRender('time');
+      });
+    });
+
+    // 車種プリセット
+    carPresetButtons.forEach((btn) => {
+      btn.addEventListener('click', () => {
+        activeCar = btn.dataset.car || 'leaf';
+        currentCapacity = Number(btn.dataset.cap);
+        isManualEffOverride = false;
+        const eff = Number(btn.dataset.eff);
+        efficiencySlider.value = eff;
+        efficiencyInput.value = eff.toFixed(1);
+
+        carPresetButtons.forEach((b) => {
+          const isSelected = b === btn;
+          b.className = isSelected
+            ? 'car-preset-btn flex flex-col items-start justify-between px-2.5 py-2 rounded-xl text-xs font-bold border-2 border-sky-600 bg-sky-600 text-white shadow-sm transition'
+            : 'car-preset-btn flex flex-col items-start justify-between px-2.5 py-2 rounded-xl text-xs font-bold border-2 border-slate-200 bg-slate-50 text-slate-700 hover:bg-sky-50 hover:border-sky-300 transition';
+        });
+
+        calculateAndRender('car');
+      });
+    });
+
+    // ワンタップ充電シーン連携ボタン
+    scenePresetButtons.forEach((btn) => {
+      btn.addEventListener('click', () => {
+        powerSlider.value = btn.dataset.kw;
+        setBillingMode(btn.dataset.billing, Number(btn.dataset.rate));
+      });
+    });
+
+    // 課金方式（kWh / 分）切替
+    billingModeButtons.forEach((btn) => {
+      btn.addEventListener('click', () => {
+        if (btn.dataset.billing !== activeBillingMode) {
+          setBillingMode(btn.dataset.billing);
+        }
+      });
+    });
+
+    // 八王子天気更新・手動切替・太陽光設定イベント
+    refreshWeatherBtn.addEventListener('click', () => {
+      weatherOverride = 'auto';
+      fetchHachiojiWeather();
+    });
+    weatherOverrideButtons.forEach((btn) => {
+      btn.addEventListener('click', () => {
+        weatherOverride = btn.dataset.weatherOverride || 'auto';
+        calculateAndRender('weatherOverride');
+      });
+    });
+    useSolarSurplusCheckbox.addEventListener('change', () => {
+      calculateAndRender('solarToggle');
+    });
+
+    // スマホ下部固定バーから結果カードへスムーズスクロール
+    function scrollToResults() {
+      if (timeHighlightCard) {
+        timeHighlightCard.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }
+    }
+    stickyScrollBtn.addEventListener('click', scrollToResults);
+    stickyJumpIconBtn.addEventListener('click', scrollToResults);
+
+    // 結果カードが画面内に見えているときはスマホ下部固定バーを隠す
+    if ('IntersectionObserver' in window && timeHighlightCard && mobileStickyBar) {
+      const observer = new IntersectionObserver((entries) => {
+        entries.forEach((entry) => {
+          if (entry.isIntersecting) {
+            mobileStickyBar.classList.add('translate-y-full', 'opacity-0', 'pointer-events-none');
+          } else {
+            mobileStickyBar.classList.remove('translate-y-full', 'opacity-0', 'pointer-events-none');
+          }
+        });
+      }, { threshold: 0.15 });
+      observer.observe(timeHighlightCard);
+    }
+
+    // メーター平均電費の保存
+    applyDirectEffBtn.addEventListener('click', () => {
+      const eff = parseFloat(calibDirectEff.value);
+      if (isNaN(eff) || eff < 1.0 || eff > 20.0) {
+        calibStatusMsg.textContent = '※正しい平均電費 (1.0〜20.0) を入力してください';
+        calibStatusMsg.className = 'text-[11px] font-medium text-rose-600';
+        return;
+      }
+      const key = `${activeCar}_${activeSeason}`;
+      calibrationData.effByCarSeason[key] = Number(eff.toFixed(2));
+      saveCalibration();
+      isManualEffOverride = false;
+
+      const kmNote = calibDriveKm.value ? `（区間 ${calibDriveKm.value}km）` : '';
+      calibStatusMsg.textContent = `平均電費 ${eff.toFixed(1)} km/kWh${kmNote} を保存しました！`;
+      calibStatusMsg.className = 'text-[11px] font-bold text-emerald-700';
+      calculateAndRender('calibration');
+    });
+
+    // 実充電データからの速度係数キャリブレーション
+    applyChargeCalibBtn.addEventListener('click', () => {
+      const mins = parseFloat(calibChargeMins.value);
+      const gainedSoc = parseFloat(calibGainedSoc.value);
+      if (isNaN(mins) || mins <= 0 || isNaN(gainedSoc) || gainedSoc <= 0 || gainedSoc > 100) {
+        calibStatusMsg.textContent = '※正しい充電時間と増加%を入力してください';
+        calibStatusMsg.className = 'text-[11px] font-medium text-rose-600';
+        return;
+      }
+      const nominalPower = Number(powerSlider.value);
+      const gainedKwh = currentCapacity * (gainedSoc / 100);
+      const gridKwh = gainedKwh / getChargingEfficiency(nominalPower);
+      const actualAvgKw = gridKwh / (mins / 60);
+
+      const carMaxKw = (CAR_SPECS[activeCar] && CAR_SPECS[activeCar].maxChargeKw) || 152;
+      const seasonInfo = SEASON_FACTORS[activeSeason] || SEASON_FACTORS.mild;
+      const baseExpectedKw = Math.min(nominalPower, carMaxKw) * (nominalPower >= 30 ? seasonInfo.fastPowerFactor : 1.0);
+
+      const factor = Math.max(0.4, Math.min(1.3, actualAvgKw / baseExpectedKw));
+      calibrationData.powerFactorByCar[activeCar] = Number(factor.toFixed(2));
+      saveCalibration();
+
+      calibStatusMsg.textContent = `実効速度 ${Math.round(factor * 100)}%（平均約${actualAvgKw.toFixed(1)}kW）を学習しました！`;
+      calibStatusMsg.className = 'text-[11px] font-bold text-emerald-700';
+      calculateAndRender('calibration');
+    });
+
+    // 学習データのクリア
+    clearCalibBtn.addEventListener('click', () => {
+      calibrationData = {
+        effByCarSeason: {},
+        powerFactorByCar: { leaf: 1.0, sakura: 1.0 }
+      };
+      saveCalibration();
+      isManualEffOverride = false;
+      calibDriveKm.value = '';
+      calibDirectEff.value = '';
+      calibChargeMins.value = '';
+      calibGainedSoc.value = '';
+      calibStatusMsg.textContent = '学習データをリセットしました';
+      calibStatusMsg.className = 'text-[11px] font-medium text-slate-600';
+      calculateAndRender('calibration');
+    });
+
+    // Keep共有・Gemini分析用ログテキスト生成
+    function buildAnalysisLogText() {
+      const carName = activeCar === 'leaf' ? 'リーフ ZE2 B7 (75kWh)' : 'サクラ (19kWh)';
+      const seasonNames = { mild: '春・秋', summer: '夏', winter: '冬' };
+      const now = new Date();
+      const dateStr = `${now.getFullYear()}/${now.getMonth() + 1}/${now.getDate()} ${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+      const savedKey = `${activeCar}_${activeSeason}`;
+      const savedEff = calibrationData.effByCarSeason[savedKey];
+      const pFactor = Math.round(((calibrationData.powerFactorByCar && calibrationData.powerFactorByCar[activeCar]) || 1.0) * 100);
+      const unitStr = activeBillingMode === 'min' ? '円/分' : '円/kWh';
+
+      let lines = [
+        `【EV運用ログ ${dateStr}】`,
+        `車両: ${carName} / 季節: ${seasonNames[activeSeason]}`,
+        `残量: ${currentSocSlider.value}% → ${targetSocSlider.value}% (${energyResult.textContent}kWh / 料金${costResult.textContent}円)`,
+        `充電器: ${powerSlider.value}kW / 単価: ${rateInput.value}${unitStr} / 予測航続: ${totalRangeResult.textContent}km`,
+        `深夜計画: ${recommendedStartTime.textContent}`
+      ];
+      if (savedEff) {
+        lines.push(`★学習実測電費: ${savedEff} km/kWh`);
+      }
+      if (pFactor !== 100) {
+        lines.push(`★学習充電速度係数: ${pFactor}%`);
+      }
+      if (calibDirectEff.value || calibDriveKm.value) {
+        const effPart = calibDirectEff.value ? `平均電費${calibDirectEff.value}km/kWh` : '';
+        const kmPart = calibDriveKm.value ? `区間距離${calibDriveKm.value}km` : '';
+        lines.push(`実走メモ: ${[effPart, kmPart].filter(Boolean).join(' / ')}`);
+      }
+      if (calibChargeMins.value && calibGainedSoc.value) {
+        lines.push(`実充電メモ: ${calibChargeMins.value}分充電 / 増加${calibGainedSoc.value}%`);
+      }
+      return lines.join('\n');
+    }
+
+    copyLogBtn.addEventListener('click', () => {
+      const text = buildAnalysisLogText();
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      try {
+        document.execCommand('copy');
+        calibStatusMsg.textContent = '分析用ログをコピーしました！Keepやチャットに貼れます';
+        calibStatusMsg.className = 'text-[11px] font-bold text-sky-700';
+      } catch (e) {
+        calibStatusMsg.textContent = 'コピーに失敗しました';
+      }
+      document.body.removeChild(ta);
+    });
+
+    shareKeepBtn.addEventListener('click', async () => {
+      const text = buildAnalysisLogText();
+      if (navigator.share) {
+        try {
+          await navigator.share({
+            title: 'EV実測・充電ログ',
+            text: text
+          });
+          calibStatusMsg.textContent = '共有メニューを開きました';
+          calibStatusMsg.className = 'text-[11px] font-bold text-emerald-700';
+        } catch (e) {
+          // キャンセル時は何もしない
+        }
+      } else {
+        copyLogBtn.click();
+      }
+    });
+
+    // 平均電費 スライダー・直接入力
+    efficiencySlider.addEventListener('input', () => {
+      isManualEffOverride = true;
+      efficiencyInput.value = Number(efficiencySlider.value).toFixed(1);
+      calculateAndRender('efficiencySlider');
+    });
+    efficiencyInput.addEventListener('input', () => {
+      const val = parseFloat(efficiencyInput.value);
+      if (!isNaN(val) && val >= 1.0 && val <= 20.0) {
+        isManualEffOverride = true;
+        efficiencySlider.value = Math.min(10.0, Math.max(3.0, val));
+        calculateAndRender('efficiencyInput');
+      }
+    });
+    efficiencyInput.addEventListener('blur', () => {
+      let val = parseFloat(efficiencyInput.value);
+      if (isNaN(val) || val < 1.0) val = 1.0;
+      if (val > 20.0) val = 20.0;
+      efficiencyInput.value = val.toFixed(1);
+      efficiencySlider.value = Math.min(10.0, Math.max(3.0, val));
+      calculateAndRender('efficiencyInput');
+    });
+
+    // 充電器出力 スライダー・プリセット
+    powerSlider.addEventListener('input', () => calculateAndRender('power'));
+    powerPresetButtons.forEach((btn) => {
+      btn.addEventListener('click', () => {
+        powerSlider.value = btn.dataset.kw;
+        calculateAndRender('power');
+      });
+    });
+
+    // 電気単価 スライダー・直接入力・プリセット
+    rateSlider.addEventListener('input', () => {
+      const val = Number(rateSlider.value);
+      rateInput.value = Number.isInteger(val) ? val : val.toFixed(2);
+      calculateAndRender('rateSlider');
+    });
+    rateInput.addEventListener('input', () => {
+      const val = parseFloat(rateInput.value);
+      if (!isNaN(val) && val >= 0 && val <= 300) {
+        rateSlider.value = Math.min(100, Math.max(0, val));
+        calculateAndRender('rateInput');
+      }
+    });
+    rateInput.addEventListener('blur', () => {
+      let val = parseFloat(rateInput.value);
+      if (isNaN(val) || val < 0) val = 0;
+      if (val > 300) val = 300;
+      rateInput.value = Number.isInteger(val) ? val : val.toFixed(2);
+      rateSlider.value = Math.min(100, Math.max(0, val));
+      calculateAndRender('rateInput');
+    });
+    ratePresetButtons.forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const r = Number(btn.dataset.rate);
+        rateSlider.value = Math.min(100, r);
+        rateInput.value = Number.isInteger(r) ? r : r.toFixed(2);
+        calculateAndRender('rateSlider');
+      });
+    });
+
+    // リセットボタン
+    resetBtn.addEventListener('click', () => {
+      activeCar = 'leaf';
+      currentCapacity = 75;
+      isManualEffOverride = false;
+      currentSocSlider.value = 20;
+      targetSocSlider.value = 70;
+      targetDistanceInput.value = 389;
+      targetDistanceSlider.value = 389;
+      targetTimeInput.value = 30;
+      targetTimeSlider.value = 30;
+      efficiencySlider.value = 7.4;
+      efficiencyInput.value = '7.4';
+      powerSlider.value = 50;
+      useSolarSurplusCheckbox.checked = true;
+      weatherOverride = 'auto';
+
+      carPresetButtons.forEach((b) => {
+        const isLeaf = b.dataset.car === 'leaf';
+        b.className = isLeaf
+          ? 'car-preset-btn flex flex-col items-start justify-between px-2.5 py-2 rounded-xl text-xs font-bold border-2 border-sky-600 bg-sky-600 text-white shadow-sm transition'
+          : 'car-preset-btn flex flex-col items-start justify-between px-2.5 py-2 rounded-xl text-xs font-bold border-2 border-slate-200 bg-slate-50 text-slate-700 hover:bg-sky-50 hover:border-sky-300 transition';
+      });
+
+      try {
+        localStorage.removeItem(SETTINGS_STORAGE_KEY);
+      } catch (e) {}
+
+      setBillingMode('kwh', 27.91);
+      setActiveSeason('mild');
+      setActiveMode('soc');
+    });
+
+    // 完了目安時刻を現在時刻の経過に合わせて30秒ごと＆画面復帰時に自動更新
+    function refreshCompletionTimeOnly() {
+      const completionStr = formatCompletionTime(lastChargeMinutes);
+      completionTimeBadge.textContent = completionStr;
+      stickyCompletionText.textContent = completionStr;
+    }
+    setInterval(refreshCompletionTimeOnly, 30000);
+    document.addEventListener('visibilitychange', () => {
+      if (!document.hidden) {
+        refreshCompletionTimeOnly();
+      }
+    });
+
+    // 初期描画実行（保存済み設定があれば復元）
+    (function initApp() {
+      const saved = loadUserSettings();
+      if (saved) {
+        if (saved.activeCar && CAR_SPECS[saved.activeCar]) {
+          activeCar = saved.activeCar;
+          currentCapacity = CAR_SPECS[activeCar].capacity;
+          carPresetButtons.forEach((b) => {
+            const isSelected = b.dataset.car === activeCar;
+            b.className = isSelected
+              ? 'car-preset-btn flex flex-col items-start justify-between px-2.5 py-2 rounded-xl text-xs font-bold border-2 border-sky-600 bg-sky-600 text-white shadow-sm transition'
+              : 'car-preset-btn flex flex-col items-start justify-between px-2.5 py-2 rounded-xl text-xs font-bold border-2 border-slate-200 bg-slate-50 text-slate-700 hover:bg-sky-50 hover:border-sky-300 transition';
+          });
+        }
+        if (typeof saved.power === 'number' && saved.power >= 3 && saved.power <= 150) {
+          powerSlider.value = saved.power;
+        }
+        if (typeof saved.baseEfficiency === 'number' && saved.baseEfficiency >= 1 && saved.baseEfficiency <= 20) {
+          efficiencyInput.value = saved.baseEfficiency.toFixed(1);
+          efficiencySlider.value = Math.min(10.0, Math.max(3.0, saved.baseEfficiency));
+        }
+        if (typeof saved.useSolarSurplus === 'boolean') {
+          useSolarSurplusCheckbox.checked = saved.useSolarSurplus;
+        }
+        if (['auto', 'sunny', 'cloudy', 'rainy'].includes(saved.weatherOverride)) {
+          weatherOverride = saved.weatherOverride;
+        }
+
+        setActiveSeason(['mild', 'summer', 'winter'].includes(saved.activeSeason) ? saved.activeSeason : 'mild');
+        isManualEffOverride = Boolean(saved.isManualEffOverride);
+        const savedBilling = saved.activeBillingMode === 'min' ? 'min' : 'kwh';
+        const savedRate = (typeof saved.rate === 'number' && !isNaN(saved.rate)) ? saved.rate : null;
+        setBillingMode(savedBilling, savedRate);
+        setActiveMode(['soc', 'distance', 'time'].includes(saved.activeMode) ? saved.activeMode : 'soc');
+      } else {
+        setBillingMode('kwh', 27.91);
+        setActiveSeason('mild');
+        setActiveMode('soc');
+      }
+      fetchHachiojiWeather();
+    })();
+  </script>
+</body>
+</html>
